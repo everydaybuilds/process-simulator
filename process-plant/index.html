@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Process plant simulator</title>
+<meta name="claude:search" content="A 3D oil and gas process plant game that runs in the browser, for beginners and working engineers. Newcomers spend a first week with the crew: eleven short guided lessons that follow the oil, gas and water through the plant, explain tag names, pressure, temperature, level and flow, and open up a separator, pump, compressor, heater, heat exchanger, stabiliser tower, control valve and relief valve in animated cutaways. A word list explains every term in plain language. Then you run the plant yourself: walk it in 3D, use a control room with a one-page overview or full process graphics, and check the engineering with live curves and sizing calculations. Practise on foot with safety walks (spot and fix fifteen common site hazards) line tracing (follow a pipe from start to end and name the equipment) and a repair bench with eight hands-on jobs, from tightening a flange to cleaning a pump strainer. Career shifts, repairs, gas leaks, fires, nine missions and an emergency drill. Night shift is a story in eight chapters: a blackout, a gas cloud, a rescue, a blocked relief valve, a fire, a sandstorm, an emergency shutdown and the investigation the next morning. Walk with tools in your hands: a gas detector, a thermal and gas camera, a listening rod and a helmet lamp, and climb the ladders. Also known as an operator training simulator, process engineering game or refinery simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/night.css">
+</head>
+<body>
+<div id="app" data-view="field">
+  <header id="bar">
+    <button id="home" data-act="menu" title="Menu">Menu</button>
+    <nav id="views" aria-label="Views"><button data-view="field">Field</button><button data-view="ctrl">Control room</button><button data-view="desk">Engineer's desk</button></nav>
+    <button id="chip" data-act="alarms" aria-live="polite">No alarms</button>
+    <span id="clock">08:00</span>
+    <div id="speed" role="group" aria-label="Simulation speed"><button data-spd="0" title="Pause (space in control room)">Pause</button><button data-spd="a" title="Fast when all is quiet, slow when something happens">Auto</button><button data-spd="1">1×</button><button data-spd="5">5×</button><button data-spd="20">20×</button></div>
+    <button id="snd" data-act="sound" title="Sound">Sound off</button>
+    <div id="lbar" hidden></div>
+  </header>
+  <main id="stage">
+    <section id="field"><canvas id="c" tabindex="0" aria-label="3D plant. Drag to look, W A S D to walk, click equipment to inspect it."></canvas>
+      <i id="cross"></i><div id="hov"></div><div id="mk" hidden></div><button id="use" hidden></button><div id="lel" hidden></div><canvas id="map" width="432" height="262" aria-label="Plant map. Click equipment to go there."></canvas>
+      <div id="tools"><button data-tog="xray" title="X">Cutaway</button><button data-tog="flow" title="F">Flow view</button><button data-tog="labels" class="on" title="L">Labels</button><button data-tog="fly" title="V">Fly</button><button data-act="map" title="M">Map</button><select id="goto" aria-label="Go to equipment"><option value="">Go to…</option></select></div>
+      <div id="stick" aria-hidden="true"><i></i></div><div id="belt" role="group" aria-label="Tools"></div><p id="keys">Drag to look, or click to lock the view. W A S D to walk, Shift to run. Hold E to use what is in front of you. 1 to 4 pick a tool. Click equipment to see its numbers.</p>
+    </section>
+    <section id="ins" hidden aria-label="Cutaway view. Drag to turn it."></section>
+    <section id="ctrl"><nav id="pages"></nav><div id="page"></div></section>
+    <section id="desk"><nav id="dtabs"></nav><div id="dbody"></div></section>
+    <section id="card" hidden></section>
+    <aside id="panel" hidden aria-live="off"></aside>
+    <div id="radio" aria-live="polite"></div>
+    <div id="toast" role="status"></div><div id="flash"></div><div id="game" hidden></div>
+    <div id="talk" hidden></div>
+    <div id="st" hidden></div>
+  </main>
+  <div id="modal" hidden></div>
+  <div id="word" role="status" hidden></div>
+  <div id="load"><b>Process plant simulator</b><span id="lmsg">Loading the plant…</span></div>
+</div>
+<script src="js/three.min.js"></script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

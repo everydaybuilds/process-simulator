@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PSV scenario simulator</title>
+<meta name="claude:search" content="Interactive trainer for finding where pressure safety valves (PSVs) belong and which overpressure scenarios apply. Seven live P&amp;IDs, from a pump and drum to a distillation column and a batch reactor, respond when you shut valves, trip pumps, break tubes or start a fire. Place PSVs, judge each API 521 cause, change ratings, copy the case list or check your own vessel. White P&amp;ID sheets with yellow highlighter and red pen. Also known as relief scenario or contingency analysis.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=Kalam:wght@700&display=swap">
+<style>
+/* a printed P&ID on the desk: white paper, ink lines, highlighter for pressure systems, red pen for anything broken */
+:root{color-scheme:light dark;--paper:light-dark(#fff,#0f1d27);--ink:light-dark(#0b2434,#e9f3f8);--ink2:light-dark(#42586a,#a9bfcd);--line:light-dark(#cbd6dd,#2f4756);--wash:light-dark(#f1f5f7,#172a36);--desk:light-dark(#fff,#0a161e);
+--mark:#ffe134;--on:#0b2434;--dark:light-dark(#0b2434,#06111a);--pen:light-dark(#cf2a10,#ff8468);--penb:light-dark(#cf2a10,#b62c12);
+--h1:light-dark(#fff07d,#6a5b00);--h2:light-dark(#ffd0a3,#774313);--h3:light-dark(#bfe6fb,#1c5470);--h4:light-dark(#e0d3ff,#4a3b7c);--h0:light-dark(#e6ebee,#263a47);--hot:light-dark(#ff9d8a,#96260f);
+--liq:light-dark(rgba(60,150,215,.17),rgba(125,200,240,.17));--wv:light-dark(#3f8fc4,#8fcdf0);--fl:light-dark(#7fd4ff,#0f6d9e);--fg:light-dark(#fff,#0f1d27);--ok:light-dark(#0a6396,#83cdf5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.5 Barlow,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+h1,h2,h3,button,select,output,th,.n{font-family:"Barlow Semi Condensed",Barlow,"Arial Narrow",Arial,sans-serif}
+h2{font-size:clamp(25px,3vw,32px);font-weight:700;line-height:1.1}h3{font-size:18px;font-weight:600;line-height:1.25}
+.w{max-width:1280px;margin:auto;padding-inline:max(3vw,16px)}
+button{font-size:16px;font-weight:600;line-height:1.15;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);border-radius:4px;padding:8px 14px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:hover{background:var(--wash)}.go,.go:hover,button[aria-selected=true],button[aria-pressed=true]{background:var(--mark);color:var(--on);border-color:var(--on)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--mark);color:var(--on)}.top .w{padding-block:16px 14px;display:flex;flex-wrap:wrap;gap:4px 28px;align-items:end}
+.top h1{font-size:clamp(30px,4.6vw,46px);font-weight:700;line-height:1.02}.top p{max-width:52ch;line-height:1.35;font-weight:500}
+.pl{background:var(--dark)}.pl .w{display:flex;gap:4px;overflow-x:auto;padding-block:7px;scrollbar-width:thin;scrollbar-color:#54707f transparent}
+.pl button{flex:none;border:0;background:transparent;color:#fff;text-align:left;padding:6px 12px 7px;min-height:54px;line-height:1.2}.pl button:hover{background:#1c3b4d}
+.pl small{display:block;font:500 14px/1.25 Barlow,sans-serif;color:#a9c3d1}.pl button[aria-pressed=true]{background:var(--mark);color:var(--on)}.pl button[aria-pressed=true] small{color:#3d4a2c;color:#36474f}
+.pl b{font-weight:600}.pl i{font-style:normal}
+@media(min-width:1180px){.pl .w{display:grid;grid-template-columns:repeat(7,auto);justify-content:space-between}}
+</style>
+<header class="top"><div class="w"><h1>PSV scenario simulator</h1><p>Break a small plant and see what goes over its rating. Then place the PSVs and judge every cause.</p></div></header>
+<nav class="pl" aria-label="Plants"><div class="w" id="pl"></div></nav>
+
+<style>
+.bench{padding-block:0 34px}
+.sheet{background:var(--paper);border-block-end:1.5px solid var(--ink);margin-inline:calc(-1*max(3vw,16px))}
+.sheet svg{display:block;width:100%;height:auto;font:600 calc(var(--f,13.4)*1px) "Barlow Semi Condensed",Barlow,"Arial Narrow",sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.stick{z-index:5;background:var(--desk);margin-inline:0}
+#stat{margin-inline:calc(-1*max(3vw,16px));padding:8px max(3vw,16px) 9px;background:var(--wash);font-weight:500;line-height:1.3;min-height:58px;display:flex;align-items:center}
+#stat[data-s=over],#stat[data-s=fail]{background:var(--penb);color:#fff}#stat[data-s=held]{background:var(--mark);color:var(--on)}
+.hl{fill:none;stroke:var(--h0);stroke-width:12;stroke-linejoin:round}.vf{fill:var(--h0)}
+[data-z="1"].hl{stroke:var(--h1)}[data-z="2"].hl{stroke:var(--h2)}[data-z="3"].hl{stroke:var(--h3)}[data-z="4"].hl{stroke:var(--h4)}[data-z="9"].hl{stroke:var(--hot)}
+[data-z="1"].vf{fill:var(--h1)}[data-z="2"].vf{fill:var(--h2)}[data-z="3"].vf{fill:var(--h3)}[data-z="4"].vf{fill:var(--h4)}[data-z="9"].vf{fill:var(--hot)}
+.lq{fill:var(--liq)}.wv{stroke:var(--wv);stroke-width:1.1;opacity:.6}.sf{stroke:var(--wv);stroke-width:2;fill:none}.ln{fill:none;stroke:var(--ink);stroke-width:calc(var(--lw,3.4)*1px);stroke-linejoin:round}.fl{fill:none;stroke:var(--fl);stroke-width:calc(var(--lw,3.4)*.5px);stroke-dasharray:5 8;visibility:hidden}.fl.g{stroke:var(--fg);stroke-dasharray:3 10}
+.ol,.sv,.gr,.tie,.tr,.tu,.gt,.hgt{fill:none;stroke:var(--ink);stroke-width:calc(var(--ow,1.9)*1px);stroke-linejoin:round;stroke-linecap:round}.ol.hot{stroke:var(--pen);stroke-width:calc(var(--ow,1.9)*1.9px)}
+.tr,.tu{opacity:.42;stroke-width:calc(var(--ow,1.9)*.62px)}.gr,.tie{stroke:var(--ink2);stroke-width:calc(var(--ow,1.9)*.75px)}.gt{stroke-dasharray:4 3}.hgt{stroke:var(--pen);stroke-dasharray:7 5}
+.sv{fill:var(--paper)}.sv.k{fill:none}.dot,.ar{fill:var(--ink)}.bk{fill:var(--paper)}
+.tap,.spot{cursor:pointer;outline:none}.hit{fill:transparent}.tap:hover .bt,.tap:hover .pc,.spot:hover circle{fill:var(--mark)}.tap:focus-visible .hit,.spot:focus-visible .hit{stroke:var(--ok);stroke-width:2.4;rx:5}
+.tap.bad .sv{stroke:var(--pen)}.tap.shut .bt{fill:var(--pen)}
+.lb{fill:var(--ink)}.lm{fill:var(--ink2);font-weight:500}.pv{fill:var(--ink);font-weight:700;font-size:1.5em;font-variant-numeric:tabular-nums}.pv.hot{fill:var(--pen)}.vin .pv.hot{fill:var(--ink)}
+.lb,.lm,.pv,.rp{paint-order:stroke;stroke:var(--paper);stroke-width:.24em;stroke-linejoin:round;pointer-events:none}.in[data-z="1"]{stroke:var(--h1)}.in[data-z="2"]{stroke:var(--h2)}.in[data-z="3"]{stroke:var(--h3)}.in[data-z="9"]{stroke:var(--hot)}
+.rp{font-family:Kalam,"Comic Sans MS",cursive;font-weight:700;font-size:1.1em;fill:var(--pen);visibility:hidden}.rp.on,.lk.on,.fire.on,.boom.on{visibility:visible}
+.lk,.fire,.boom{visibility:hidden}.lk path{fill:none;stroke:var(--pen);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.boom path{fill:var(--pen);stroke:var(--paper);stroke-width:2;opacity:.93}
+.f1{fill:#ff6a1f}.f2{fill:#ffd23a}.fm{animation:fm .55s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 100%}@keyframes fm{from{transform:scale(1,.88) skewX(-3deg)}to{transform:scale(.94,1.1) skewX(4deg)}}
+.sun circle{fill:#ffc21a}.sun path{fill:none;stroke:#ffb000;stroke-width:3.4;stroke-linecap:round}
+.spot .ps,.spot .tg{display:none}.place .spot:not(.on) .tg,.spot.on .ps{display:inline}.judge .spot{display:none}.spot .hit{pointer-events:none}.place .spot .hit{pointer-events:auto}
+.tg .st{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 3}.tg circle{fill:var(--paper);stroke:var(--ink);stroke-width:calc(var(--ow,1.9)*1px)}.tg text{fill:var(--ink);font-weight:700}
+.pr{fill:none;stroke:var(--pen);stroke-width:calc(var(--ow,1.9)*1.15px);stroke-linejoin:round;stroke-linecap:round}.pb,.pa{fill:var(--pen);stroke:var(--pen);stroke-width:1;stroke-linejoin:round}.hs{fill:none;stroke:var(--paper);stroke-width:7}.id{fill:var(--pen)}.it{fill:var(--paper);font-weight:700;font-size:.92em}
+.spot.lift .dc{stroke-dasharray:5 4;animation:dc .3s linear infinite;stroke-width:calc(var(--ow,1.9)*2.2px)}@keyframes dc{to{stroke-dashoffset:-9}}
+.cap{font-size:15px;line-height:1.35;color:var(--ink2);padding-top:9px;max-width:80ch}.cap b{color:var(--ink);font-weight:600}
+#tr{display:block;width:100%;height:120px;margin-top:4px}#panel #plot{margin-block:-4px 2px}#tr text{font:500 14px "Barlow Semi Condensed",Barlow,sans-serif;fill:var(--ink2)}#tr .b{font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--desk);stroke-width:5px;stroke-linejoin:round}
+@media(max-width:959px) and (min-height:600px){.stick{position:sticky;top:0}.rig{display:contents}.bench{display:flex;flex-direction:column}.job{order:2}#home{order:3}.sheet svg{max-height:47vh;margin:auto}}
+@media(min-width:960px){.bench{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);gap:0 34px;align-items:start;padding-top:22px}.sheet{margin:0;border:1.5px solid var(--ink)}#stat{margin:0;border:1.5px solid var(--ink);border-top:0;padding-inline:14px}.rig{position:sticky;top:10px}.sheet svg{max-height:calc(100vh - 250px);min-height:300px}}
+
+.tabs{display:grid;grid-template-columns:repeat(4,auto);margin-top:14px}.tabs button{border-radius:0;margin-left:-1.5px;padding-inline:4px;font-size:clamp(14px,3.9vw,16px)}.tabs button:first-child{border-radius:4px 0 0 4px;margin:0}.tabs button:last-child{border-radius:0 4px 4px 0}
+@media(min-width:960px){.tabs{margin-top:0}}
+#panel{padding-top:18px;display:grid;gap:14px}#panel p{max-width:64ch}.mu{color:var(--ink2)}
+.chips,.row{display:flex;flex-wrap:wrap;gap:8px}.chips button{font-weight:500}.chips button[aria-pressed=true]{background:var(--penb);border-color:var(--penb);color:#fff}
+.ins{background:var(--wash);padding:11px 14px 12px;min-height:72px}.ins b{display:block}
+.how{counter-reset:h;display:grid;gap:7px}.how li{counter-increment:h;padding-left:32px;position:relative;line-height:1.4}.how li::before{content:counter(h);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--paper);font:700 14px/22px "Barlow Semi Condensed",sans-serif;text-align:center}
+details{border-block:1.5px solid var(--line)}summary{cursor:pointer;font:600 16px/1.2 "Barlow Semi Condensed",sans-serif;padding:13px 0;min-height:44px}details>div{padding-bottom:12px;display:grid;gap:10px}
+.psh{display:grid;gap:12px}.psh li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;line-height:1.35}.psh span{color:var(--ink2)}.psh i{font-style:normal;grid-column:1/-1;height:8px;position:relative;background:var(--line)}.psh i u{position:absolute;inset:0 auto 0 0;background:var(--ink)}.psh .x i u{background:var(--penb)}.psh i::after{content:"";position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--ink);left:calc(var(--r)*1% - 1px)}
+.flags{display:grid;gap:7px}.flags button{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;align-items:center;text-align:left;font-weight:500;padding:6px 10px}.flags b{width:26px;height:26px;border-radius:50%;border:1.5px solid currentColor;display:grid;place-items:center;font-weight:700}.flags button[aria-pressed=true]{background:var(--penb);border-color:var(--penb);color:#fff}
+.res{display:grid;gap:10px;border-top:1.5px solid var(--ink);padding-top:14px}.res li{line-height:1.4;padding-left:30px;position:relative}.res li>b:first-child{display:block}.mk::before{position:absolute;left:0;top:1px;width:21px;height:21px;border-radius:50%;font:700 14px/21px Barlow,sans-serif;text-align:center;color:var(--paper);background:var(--ok);content:"✓"}.mk.no::before{background:var(--pen);content:"✗"}.mk.id::before{background:var(--ink2);content:attr(data-i)}
+.seg{display:flex}.seg button{flex:1;border-radius:0;margin-left:-1.5px}.seg button:first-child{border-radius:4px 0 0 4px;margin:0}.seg button:last-child{border-radius:0 4px 4px 0}
+.cs{display:grid;gap:0}.cs>li{border-top:1.5px solid var(--line);padding:13px 0 14px;display:grid;gap:9px}.cs>li.run{background:linear-gradient(90deg,var(--mark) 5px,transparent 0);padding-left:14px}.cs p{line-height:1.42}.cs h3{font-size:18px}.cs h3 small{display:block;font:500 15px/1.35 Barlow,sans-serif;color:var(--ink2)}
+.cs .row button{padding-inline:13px}.cs button[aria-pressed=true]:disabled{opacity:1}.cs .right{color:var(--ok);font-weight:600}.cs .wrong{color:var(--pen);font-weight:600}
+.ls>li{border-top:1.5px solid var(--line);padding:11px 0 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:start;line-height:1.4}.ls>li>*{grid-column:1}.ls h3 small{font:500 15px/1.3 Barlow,sans-serif;color:var(--ink2);display:block}.ls>li>p{grid-column:1/-1}.ls>li>button{grid-column:2;grid-row:1}.ls .no h3{font-weight:500}.ls p{color:var(--ink2)}.ls p b{color:var(--ink);font-weight:600}
+.lh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:6px}.lh b{font:700 19px/1.2 "Barlow Semi Condensed",sans-serif}
+.sl{background:var(--mark);color:var(--on);padding:12px 14px 13px}.sl label{display:flex;justify-content:space-between;gap:10px;font-weight:600;align-items:baseline}.sl output{font-weight:700;font-size:21px;white-space:nowrap}.sl p{line-height:1.38}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:transparent;touch-action:pan-y;cursor:pointer}input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#0b2434}input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#0b2434}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:#fff;border:3px solid #0b2434}input[type=range]::-moz-range-thumb{width:21px;height:21px;border-radius:50%;background:#fff;border:3px solid #0b2434}
+</style>
+<main class="w bench">
+  <section class="rig" aria-label="Live P&amp;ID">
+    <div class="stick"><div class="sheet" id="sheet"></div><p id="stat" data-s="ok">Everything is inside its rating.</p><p id="live" class="vh" aria-live="polite"></p></div>
+    <p class="cap">One highlighter colour is one pressure system. Red pen is what you broke. Rated means the design pressure, or MAWP.</p>
+    <div id="home"><div id="plot"><p class="cap"><b>Pressure against rating.</b> The dashed line is the rating, the thin one is the limit with a PSV open.</p><svg id="tr" role="img" aria-label="Pressure over the last seconds as a share of the rating"></svg></div></div>
+  </section>
+  <section class="job" aria-label="Your task">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="panel" role="tabpanel" tabindex="-1"></div>
+  </section>
+</main>
+
+<style>
+.own{background:var(--wash);border-block:1.5px solid var(--ink);padding-block:36px 40px}.own .w>p{max-width:66ch;margin-top:8px}
+.og{display:grid;gap:26px 40px;margin-top:22px}@media(min-width:900px){.og{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.of{display:grid;gap:22px;align-content:start}fieldset{border:0;margin:0;padding:0;display:grid;gap:9px}legend{font:700 19px/1.2 "Barlow Semi Condensed",sans-serif;padding:0 0 9px}
+.fr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;line-height:1.3}.fr .q{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.fr input[type=checkbox]{flex:none;width:23px;height:23px;margin:0;accent-color:#0b2434}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .fr input[type=checkbox]{accent-color:var(--mark)}}:root[data-theme=dark] .fr input[type=checkbox]{accent-color:var(--mark)}
+.nu{display:flex;align-items:center;gap:7px;color:var(--ink2);font-size:15px}.nu input,.fr select{font:500 16px Barlow,sans-serif;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);border-radius:4px;height:44px;padding:0 9px}.nu input{width:78px}.nu input:disabled{opacity:.35}.fr select{width:100%;grid-column:1/-1}
+.or{background:var(--paper);border:1.5px solid var(--ink);padding:18px 18px 20px;align-self:start}.or .tot{font:700 24px/1.15 "Barlow Semi Condensed",sans-serif}.or .ls{margin-top:12px}.or .row{margin-top:14px}
+.tagx{font:600 15px/1.2 "Barlow Semi Condensed",sans-serif;padding:3px 8px 4px;border-radius:3px;white-space:nowrap;background:var(--wash);color:var(--ink2)}.ls .tagx{grid-column:2;grid-row:1;align-self:start}.tagx.a{background:var(--penb);color:#fff}.tagx.b{background:var(--mark);color:var(--on)}
+.clu{padding-block:38px}.clu .w>p{max-width:66ch;margin-top:8px}.clu table{width:100%;border-collapse:collapse;margin-top:18px}.clu th{text-align:left;font-size:16px;font-weight:600;color:var(--ink2);padding:0 18px 8px 0}.clu td{border-top:1.5px solid var(--line);padding:10px 18px 11px 0;vertical-align:top;line-height:1.4}.clu td:first-child{font-weight:600}.clu td:last-child{padding-right:0}.clu td:nth-child(3){white-space:nowrap}
+@media(max-width:700px){.clu thead{display:none}.clu tr{display:block;border-top:1.5px solid var(--line);padding:11px 0 12px}.clu td{display:block;border:0;padding:1px 0}.clu td:nth-child(3){white-space:normal;color:var(--ink2)}.clu td:nth-child(3)::before{content:"Cause: "}}
+.rul{background:var(--mark);color:var(--on);padding-block:36px 40px}.rul ul{display:grid;gap:18px 40px;margin-top:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}.rul li{line-height:1.42;border-top:2px solid var(--on);padding-top:10px}.rul li b{display:block;font:700 19px/1.2 "Barlow Semi Condensed",sans-serif;margin-bottom:4px}
+.ft{background:var(--dark);color:#d9e6ee;padding-block:30px 40px}.ft .w{display:grid;gap:20px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.ft h2{font-size:22px;color:#fff;margin-bottom:6px}.ft p{line-height:1.45}.ft a{color:var(--mark)}
+</style>
+<style>
+.plc{background:var(--mark);color:var(--on);padding-block:34px 38px}.plc ul{display:grid;gap:14px;margin-top:18px;grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:760px){.plc ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.plc ul li{background:var(--paper);color:var(--ink);border:1.5px solid var(--on);padding:10px 12px 13px;line-height:1.38}.plc svg{display:block;width:100%;height:auto;--lw:2.8;--ow:1.7;font:600 12px "Barlow Semi Condensed",Barlow,sans-serif}.plc h3{margin:6px 0 3px;font-size:18px;line-height:1.15}.plc li p{font-size:15px;color:var(--ink2)}
+.pad{fill:var(--ink);opacity:.5}.shutv .bt{fill:var(--ink)}
+.nop{margin-top:22px;border-top:2px solid var(--on);padding-top:12px;display:grid;gap:8px 40px}.nop p{line-height:1.42}@media(min-width:760px){.nop{grid-template-columns:auto repeat(3,minmax(0,1fr))}.nop h3{max-width:12ch}}
+@media(max-width:420px){.plc ul{gap:9px}.plc ul li{padding:8px 9px 11px}.plc .w{padding-inline:12px}}
+</style>
+<section class="plc"><div class="w">
+  <h2>Where PSVs usually go</h2>
+  <ul id="pc"></ul>
+  <div class="nop"><h3>Usually no PSV</h3><p>After a centrifugal pump, when everything downstream is rated above its shutoff pressure.</p><p>On equipment that is always open to a protected vessel, with no valve in between or one that is locked open.</p><p>For a broken tube, when the weak side was tested above the design pressure of the strong side. Trapped liquid is a separate question.</p></div>
+</div></section>
+<section class="own" id="own"><div class="w">
+  <h2>Check your own vessel</h2>
+  <p>Take one system from a real P&amp;ID: the vessel and every line up to the first valve that can shut. Tick what applies and the list sorts itself. The starting values are samples.</p>
+  <div class="og"><form class="of" id="of"></form><div class="or" id="or"><p class="tot" id="ot" aria-live="polite"></p><div id="ol"></div></div></div>
+</div></section>
+<section class="clu"><div class="w">
+  <h2>Every cause leaves a clue on the P&amp;ID</h2>
+  <p>Go round the drawing with this list. It covers the API&nbsp;521 causes that a PSV can deal with. An explosion inside a vessel is too fast for one.</p>
+  <table><thead><tr><th scope="col">What you see on the drawing</th><th scope="col">What to ask</th><th scope="col">Cause</th></tr></thead><tbody id="cl"></tbody></table>
+</div></section>
+<section class="rul"><div class="w">
+  <h2>Rules that settle most arguments</h2>
+  <ul id="ru"></ul>
+</div></section>
+<footer class="ft"><div class="w">
+  <div><h2>What is simplified</h2><p>All plants and numbers are samples. Time is compressed, pressures come from small models, and every PSV here is assumed to be big enough. Equipment is drawn as failed at twice its rating to make the point. Sound vessels usually hold longer.</p></div>
+  <div><h2>What it is based on</h2><p>The cause list and rules follow the approach of API Standard&nbsp;521, as described in published guidance. The limits are 10&nbsp;% above the rating for one valve and 21&nbsp;% for fire. Your company standard can be stricter, so check it and the current edition before you rule a case out.</p></div>
+  <div><h2>What comes next</h2><p>Listing the cases is the first half of the job. Then size each one and keep the biggest area. The <a href="../psv-sizing/">PSV sizing simulator</a> does that part.</p></div>
+</div></footer>
+
+<script id="engine">
+"use strict";
+/* ---------- small helpers. Pressures in barg, flows as a share of normal flow, time compressed ---------- */
+const cl=(x,a,b)=>x<a?a:x>b?b:x,root=x=>Math.sqrt(Math.max(0,x));
+/* gas through a valve: chokes when the outlet is below half the inlet, absolute */
+const gas=(a,b)=>{if(b>=a)return 0;const r=(b+1)/(a+1);return(a+1)*(r<=.5?1:root(1-((r-.5)/.5)**2))};
+const lag=(s,k,to,dt,tau=.35)=>{s.P[k]+=(to-s.P[k])*cl(dt/tau,0,1)};
+const TEST=1.3; /* hydrotest, as a multiple of the rating */
+
+/* ---------- the plants ----------
+ sys    pressure systems: name, tag, rating, strongest push, whether it needs a PSV
+ go     one time step of the plant model
+ faults things that can be broken
+ spots  places a PSV can go; at() says which system it can feel right now
+ causes the case list to judge, per protected system; base is checked against the model in the tests */
+const PLANTS=[
+
+/* ================= 1 ================= */
+{id:'drum',n:'Pump and drum',lesson:'Shutoff against rating',
+ intro:'P-101 lifts naphtha into surge drum V-101. A charge pump downstream draws it out at a steady rate.',
+ p:{d:10,so:16},
+ sl:{d:[8,20,.5]},
+ sys:{
+  d:{n:'V-101, with its lines up to FCV-101 and HV-101',t:'V-101',w:'drum',r:p=>p.d,push:'16 barg from P-101, and fire',need:1},
+  l:{n:'Pump discharge line, up to FCV-101',t:'the pump line',r:()=>19,push:'16 barg, P-101 at shutoff'}},
+ init:()=>({P:{l:14.5,d:6,o:6},L:{d:.5}}),
+ go(s,f,p,dt,push){
+  const on=!f.pow,x=f.fcv?1:.4,P=s.P.d,R=1.5+1.36/x/x;
+  const qi=on?root((p.so-P)/R):f.chk?-1.1*root(P/6):0,qo=f.hv||f.pow?0:cl(P/2,0,1);
+  s.L.d=cl(s.L.d+(qi-qo)*.06*dt,.04,1);
+  push('d',qi-qo+(f.fire?1.3:0),.6/Math.max(.09,1-s.L.d),dt);
+  lag(s,'l',on?p.so-1.5*qi*qi:f.chk?P:0,dt);lag(s,'o',f.hv?1:s.P.d,dt);
+  s.q={suc:qi,dis:qi,inl:qi,out:qo,tail:qo}},
+ faults:{
+  hv:{b:'Shut HV-101',note:'shut',say:'The way out is closed. P-101 keeps pushing, and slows down as it gets close to its shutoff pressure.'},
+  fcv:{b:'FCV-101 wide open',note:'stuck open',say:'More liquid comes in than the charge pump takes out. The level and the pressure both climb.'},
+  fire:{b:'Fire under V-101',note:'',say:'The liquid boils and makes vapour. Heat has no shutoff pressure, so watch whether this one ever levels out.'},
+  pow:{b:'Power cut',note:'tripped',say:'Both pumps stop together.'},
+  chk:{b:'Check valve stuck open',note:'stuck open',say:'You see nothing while the pump runs. Cut the power as well and watch which way the liquid goes.'}},
+ hid:['chk'],fit:['hv','fcv','chk'],
+ spots:{
+  A:{n:'Pump discharge line',at:()=>'l',for:'l',cap:2,v:'no',why:'P-101 can only make 16 barg, even with no flow. This pipe is good for 19 barg, so a PSV here would never have a job.'},
+  B:{n:'Top of V-101',at:()=>'d',for:'d',cap:1.7,v:'yes',why:'It sits on the vapour space of the drum, with no valve in between.'},
+  C:{n:'Outlet line, after HV-101',at:f=>f.hv?'o':'d',for:'d',cap:1.7,v:'cut',why:'When HV-101 shuts, this PSV is on the wrong side of it. The drum can no longer reach it.'}},
+ causes:{d:[
+  {id:'out',n:'Outlet valve HV-101 is shut',c:'Blocked outlet',f:{hv:1},base:1,why:'P-101 keeps pushing until it reaches its 16 barg shutoff. The drum is rated for 10.',size:'Liquid at the pump flow, read from the curve at relieving pressure'},
+  {id:'fcv',n:'FCV-101 sticks wide open',c:'Control valve failure',f:{fcv:1},base:1,why:'Inflow jumps while the charge pump still takes only its normal flow. The letters FC do not rule this out. They tell you what happens when air is lost, not when a valve sticks.',size:'Flow through the wide-open valve minus the normal outflow'},
+  {id:'pow',n:'The power goes off',c:'Power failure',f:{pow:1},base:0,why:'Both pumps stop, so the push disappears.'},
+  {id:'fire',n:'A pool fire burns under the drum',c:'External fire',f:{fire:1,hv:1,pow:1},base:1,heat:1,why:'The drum holds flammable liquid close to grade. Fire boils it, whatever the pumps and valves are doing.',size:'Vapour boiled off by the heat on the wetted wall, up to 7.6 m above grade'},
+  {id:'chk',n:'The pump trips and the check valve sticks open',c:'Check valve failure',f:{pow:1,chk:1},base:0,why:'V-101 empties backwards through the pump, so its own pressure falls. Now look at who receives that flow. T-100 is an atmospheric tank, so check its vents for this backflow.'},
+  {id:'th',n:'The liquid warms up in the sun',c:'Thermal expansion',f:{hv:1,pow:1},base:0,why:'This cause needs a system that is completely full of liquid. The drum always has a vapour space, and the liquid can swell into it.'},
+  {id:'cool',n:'Cooling is lost',c:'Cooling failure',f:{},base:0,why:'Nothing in this system is being cooled, so there is no cooling to lose. When the equipment is not there, the cause is not there.'}]}},
+
+/* ================= 2 ================= */
+{id:'pumps',n:'Two pumps',lesson:'Centrifugal or plunger',
+ intro:'Two pumps feed the same 20 barg injection header. P-201 is centrifugal. P-202 is a plunger pump. Both discharge lines are rated for 50 barg.',
+ p:{p:50,c:50,so:28},
+ sl:{p:[25,90,1],c:[22,90,1]},
+ sys:{
+  p:{n:'P-202 discharge line, up to HV-202',t:'the P-202 line',w:'pipe',r:p=>p.p,push:'No limit. A plunger pump pushes until something gives',need:1},
+  c:{n:'P-201 discharge line, up to HV-201',t:'the P-201 line',w:'pipe',r:p=>p.c,push:'28 barg, P-201 at shutoff'}},
+ init:()=>({P:{c:22,p:22,h:20},L:{}}),
+ go(s,f,p,dt,push){
+  const on=!f.pow,qc=on&&!f.hvc?1:0,qp=on&&!f.suc?1:0;
+  lag(s,'c',on?(f.hvc?p.so:22):20,dt,.4);
+  if(f.hvp)push('p',qp,24,dt);else{lag(s,'p',on&&!f.suc?22:20,dt,.4);s.r.p=0}
+  const back=!on&&f.chk;
+  s.q={sc:back&&!f.hvc?-.5:qc,cd:back&&!f.hvc?-.5:qc,cn:back&&!f.hvc?-.5:qc,sp:back&&!f.hvp?-.5:qp,pd:back&&!f.hvp?-.5:qp,pn:f.hvp?0:back?-.5:qp,hd:qc+(f.hvp?0:qp)}},
+ faults:{
+  hvc:{b:'Shut HV-201',note:'shut',say:'A centrifugal pump against a shut valve stops flowing and sits at its shutoff pressure.'},
+  hvp:{b:'Shut HV-202',note:'shut',say:'A plunger pump against a shut valve still moves the same volume with every stroke.'},
+  suc:{b:'Shut P-202 suction',note:'shut',say:'The plunger pump has nothing to pump.'},
+  pow:{b:'Power cut',note:'tripped',say:'Both pumps stop. Their check valves hold the header back.'},
+  chk:{b:'Check valves leak',note:'leaking',say:'Nothing shows while the pumps run. Cut the power and the header flows back through them.'}},
+ hid:['chk'],fit:['hvc','hvp','suc','chk'],
+ spots:{
+  A:{n:'P-201 discharge, before HV-201',at:()=>'c',for:'c',cap:3,v:'no',why:'A centrifugal pump runs out of push at shutoff, 28 barg. The pipe takes 50.'},
+  B:{n:'P-202 discharge, before HV-202',at:()=>'p',for:'p',cap:1.3,v:'yes',why:'A plunger pump never runs out of push, so its PSV must sit before the first valve that can shut.'},
+  C:{n:'P-202 line, after HV-202',at:f=>f.hvp?'h':'p',for:'p',cap:1.3,v:'cut',why:'Shut HV-202 and this PSV sees only the header. The pump goes on building pressure on the other side.'}},
+ causes:{p:[
+  {id:'out',n:'Discharge valve HV-202 is shut',c:'Blocked outlet',f:{hvp:1},base:1,why:'Every stroke pushes the same volume into a closed pipe. Pressure climbs until the pipe, the pump or the motor gives up.',size:'The full rated flow of the pump'},
+  {id:'suc',n:'The suction valve is shut',c:'Blocked inlet',f:{suc:1},base:0,why:'The pump starves. It will cavitate and may be damaged, but it cannot build pressure with nothing to pump.'},
+  {id:'back',n:'The pump stops and the header flows back',c:'Check valve failure',f:{pow:1,chk:1},base:0,why:'The header is at 20 barg and this pipe takes 50. Do check the suction side as well, because suction pipe often has a much lower rating.'},
+  {id:'pow',n:'The power goes off',c:'Power failure',f:{pow:1},base:0,why:'The motor stops, so nothing pushes.'}],
+ c:[
+  {id:'cout',n:'Discharge valve HV-201 is shut',c:'Blocked outlet',f:{hvc:1},base:0,why:'Flow stops and the pump sits at its 28 barg shutoff. The pipe takes 50. The pump still needs minimum flow to stay cool, but that is a pump problem and not a relief case.'},
+  {id:'csuc',n:'T-200 is filled to the top',c:'Higher suction pressure',f:{hvc:1},base:0,why:'Shutoff pressure is shutoff head plus the highest suction pressure, not the normal one. T-200 is atmospheric, so a full tank adds about 1 bar. That is still far below 50.'}]}},
+
+/* ================= 3 ================= */
+{id:'sep',n:'Two separators',lesson:'Gas blowby',
+ intro:'Well fluid arrives at up to 90 barg. V-301 splits off the gas at 60 barg. The liquid drops through LV-301 into V-302, which runs at 5 barg.',
+ p:{h:70,l:10},
+ sl:{h:[62,100,1],l:[5,70,1]},
+ sys:{
+  h:{n:'V-301, up to PV-301, HV-301 and LV-301',t:'V-301',w:'separator',r:p=>p.h,push:'90 barg from the wells, and fire',need:1},
+  l:{n:'V-302, up to LV-301, PV-302 and LV-302',t:'V-302',w:'drum',r:p=>p.l,push:'60 barg from V-301, and fire',need:1},
+  f:{n:'Feed line, up to PV-301',t:'the feed line',r:()=>100,push:'90 barg from the wells'}},
+ init:()=>({P:{f:90,h:60,l:5,g:3,e:55},L:{h:.42,l:.42}}),
+ go(s,f,p,dt,push){
+  const H=s.P.h,l=s.P.l,xi=f.pvi?1:f.air?0:.3,qf=xi/.3*gas(90,H)/gas(90,60),qg=f.hvg||f.air?0:.8*root((H-55)/5);
+  const xl=f.lvo?1:f.air?0:.3,wet=s.L.h>.02,ql=wet?.2*xl/.3*root((H-l)/55):0,qb=wet?0:xl/.3*.25*gas(H,l)/61;
+  s.L.h=cl(s.L.h+(.2*Math.min(qf,2)-ql)*.5*dt,0,1);
+  push('h',.8*qf-qg-qb+(f.fire?.9:0),3.8,dt);
+  const full=cl((s.L.l-.9)/.1,0,1),qw=f.lvl||f.air?0:.2*root(l/5),q3=f.pvl||f.air?0:(1-full)*root((l-3)/2);
+  s.L.l=cl(s.L.l+(ql-Math.min(qw,.2+ql))*.6*dt,0,1);
+  push('l',ql*5+qb*36-q3+(f.fire?1.3:0),1.7*(1+3*full),dt);
+  s.q={fd:qf,in:qf,go:qg/.8,gx:qg/.8,li:ql*5+qb*5,ld:ql*5+qb*5,lg:q3,lx:q3,lo:qw*5,ly:qw*5};s.blow=qb>.05},
+ faults:{
+  lvo:{b:'LV-301 stuck open',note:'stuck open',say:'V-301 drains faster than it fills. Watch what follows the last of the liquid.'},
+  pvl:{b:'Shut PV-302',note:'shut',say:'The liquid still arrives and still flashes, but the gas cannot leave.'},
+  lvl:{b:'Shut LV-302',note:'shut',say:'The drum fills. Once it is full, it feels the pressure behind the liquid.'},
+  hvg:{b:'Shut HV-301',note:'shut',say:'The gas has nowhere to go, and the wells keep pushing.'},
+  pvi:{b:'PV-301 wide open',note:'stuck open',say:'Three times the normal feed comes in, and the pipeline cannot take it all.'},
+  fire:{b:'Fire in the area',note:'',say:'One pool fire heats every vessel in the fire area at the same time.'},
+  air:{b:'Lose instrument air',note:'',say:'Every valve goes to its fail position. Read the letters: FC means fail closed.'}},
+ fit:['hvg','pvl','lvl','lvo','pvi'],
+ spots:{
+  A:{n:'Feed line, before PV-301',at:()=>'f',for:'f',cap:4,v:'no',why:'The wells can give 90 barg. This pipe is rated for 100.'},
+  B:{n:'Top of V-301',at:()=>'h',for:'h',cap:1.5,v:'yes',why:'The wells can push 90 barg into a vessel rated for 70.'},
+  C:{n:'Top of V-302',at:()=>'l',for:'l',cap:36,v:'yes',why:'V-301 sits at 60 barg, only one valve away from a 10 barg drum.'},
+  D:{n:'Fuel gas line, after PV-302',at:()=>'g',for:'l',cap:36,v:'cut',why:'PV-302 stands between this PSV and the drum. When it shuts, or simply throttles, the PSV cannot feel the drum.'},
+  E:{n:'Liquid line under V-302',at:()=>'l',for:'l',cap:1.1,v:'poor',why:'It is in the right system but on the liquid. In blowby or fire the drum has to lose gas quickly, and this valve would pass liquid first.'}},
+ causes:{l:[
+  {id:'blow',n:'LV-301 sticks open and V-301 runs dry',c:'Gas blowby',f:{lvo:1},base:1,why:'Once the liquid is gone, gas at 60 barg runs straight into a drum rated for 10. On a low-pressure drum this is often the biggest case.',size:'Gas through LV-301 wide open, from the pressure of V-301'},
+  {id:'gas',n:'Gas outlet PV-302 shuts',c:'Blocked outlet',f:{pvl:1},base:1,why:'Liquid from 60 barg keeps arriving and keeps flashing, and that gas has nowhere to go.',size:'The flash gas made at relieving pressure'},
+  {id:'fill',n:'Liquid outlet LV-302 shuts and the drum overfills',c:'Overfilling',f:{lvl:1},base:1,why:'The drum fills, then feels the full pressure behind the liquid. Some companies rule this out when an independent high-level alarm leaves operators 10 to 30 minutes to act. Write that down if you use it.',size:'Liquid at the highest inflow'},
+  {id:'air',n:'Instrument air is lost',c:'Utility failure',f:{air:1},base:0,why:'LV-301 is FC, so losing air also shuts off the feed to this drum. With an FO valve the answer would be different.'},
+  {id:'back',n:'Gas flows back from the fuel gas header',c:'Reverse flow',f:{pvl:0},base:0,why:'The fuel gas header is at 3 barg. It cannot push a 10 barg drum over its rating.'},
+  {id:'fire',n:'A pool fire burns in the area',c:'External fire',f:{fire:1,air:1},base:1,heat:1,why:'The drum holds light liquid close to grade. Assume it is shut in, so the vapour can only leave through the PSV.',size:'Vapour boiled off by the heat on the wetted wall'}],
+ h:[
+  {id:'hgas',n:'Gas outlet HV-301 shuts',c:'Blocked outlet',f:{hvg:1},base:1,why:'The wells can push to 90 barg. The separator is rated for 70.',size:'The full gas inflow at relieving pressure'},
+  {id:'hin',n:'Inlet valve PV-301 sticks wide open',c:'Control valve failure',f:{pvi:1},base:1,why:'More gas comes in than the export line can take away, so the pressure climbs towards 90 barg.',size:'Flow through the wide-open valve minus the normal outflow'},
+  {id:'hblow',n:'LV-301 sticks open and the liquid runs out',c:'Gas blowby',f:{lvo:1},base:0,why:'Blowby hurts the vessel downstream. V-301 is the one losing gas, so its pressure drops.'},
+  {id:'hback',n:'The export pipeline flows back',c:'Reverse flow',f:{},base:0,why:'The pipeline is at 55 barg and the separator takes 70.'},
+  {id:'hfire',n:'A pool fire burns in the area',c:'External fire',f:{fire:1,air:1},base:1,heat:1,why:'Same fire, same answer. Each vessel with its own valves needs its own fire case.',size:'Vapour boiled off by the heat on the wetted wall'}]}},
+
+/* ================= 4 ================= */
+{id:'cool',n:'Water cooler',lesson:'Tube rupture',
+ intro:'Hot gas at 60 barg goes through the tubes of E-401. Cooling water at 4 barg flows around them in the shell. The cooler stands on an open steel structure, 11 m above grade.',
+ p:{s:10,hp:85},
+ sl:{s:[6,22,.5]},
+ sys:{
+  s:{n:'Water side of E-401, up to HV-401 and HV-402',t:'the E-401 shell',w:'shell',r:p=>p.s,push:'60 barg through a broken tube, and heat when shut in',need:1},
+  g:{n:'Gas side of E-401',t:'the gas side',r:()=>85,push:'72 barg, compressor at its maximum'},
+  u:{n:'Cooling water headers',t:'the water headers',r:()=>10,push:'7.5 barg, water pumps at shutoff'}},
+ init:()=>({P:{g:60,s:4,u:6,r:2},L:{}}),
+ go(s,f,p,dt,push){
+  const on=!f.cw,P=s.P.s,shut=f.cs&&f.cr,qs=f.cs?0:((on?7.5:.5)-P)/3.5,qr=f.cr?0:(P-2)/2;
+  const qt=f.tube?16*gas(60,P)/61:0,th=shut?.11:0;
+  push('s',qs-qr+qt+th,f.tube?1.5:30,dt);
+  lag(s,'g',f.gb?72:60,dt,.6);lag(s,'u',on?7.5-1.5*cl(qs,0,1.2)**2:.5,dt);lag(s,'r',2,dt);
+  s.q={gi:f.gb?0:1,gx:f.gb?0:1,cs:qs,ci:qs,co:qr,cr:qr};s.leak=qt},
+ faults:{
+  tube:{b:'Break a tube',note:'tube broken',say:'High-pressure gas pours into the water side through the broken tube.'},
+  cr:{b:'Shut HV-402 (return)',note:'shut',say:'Flow stops. The shell sits at whatever the water pumps can push.'},
+  cs:{b:'Shut HV-401 (supply)',note:'shut',say:'With only this valve shut, the shell is still open to the return line. Shut both and the water is trapped next to hot tubes.'},
+  cw:{b:'Stop the water pumps',note:'tripped',say:'The water stops pushing. The gas leaves hotter than it should.'},
+  gb:{b:'Block the gas outlet',note:'shut',say:'The compressor goes to its maximum, 72 barg. That stays inside the tubes.'},
+  fire:{b:'Fire at grade',note:'',say:'Compare the flames with the height of the cooler.'}},
+ fit:['cr','cs','gb'],one:['cr','cs'],
+ spots:{
+  A:{n:'Gas outlet line',at:()=>'g',for:'g',cap:30,v:'no',why:'The compressor reaches 72 barg at most. The gas side is rated for 85.'},
+  B:{n:'Shell outlet, before HV-402',at:()=>'s',for:'s',cap:21,v:'yes',why:'It stays with the shell even when both water valves are shut.'},
+  C:{n:'Water return, after HV-402',at:f=>f.cr?'r':'s',for:'s',cap:21,v:'cut',why:'Shut HV-402 and the shell loses this PSV, just when the trapped water starts to expand.'},
+  D:{n:'Water supply, before HV-401',at:f=>f.cs?'u':'s',for:'s',cap:21,v:'cut',why:'Shut HV-401 and this PSV protects only the supply header, which does not need it.'}},
+ causes:{s:[
+  {id:'tube',n:'A tube breaks',c:'Tube rupture',f:{tube:1},base:1,yes:p=>TEST*p.s<p.hp,why:'Compare the test pressure of the weak side with the design pressure of the strong side. The shell was tested to 1.3 × 10 = 13 barg and the gas side is designed for 85, so the shell needs relief.',size:'Gas through both ends of one broken tube'},
+  {id:'both',n:'Both water valves are shut while the gas stays hot',c:'Thermal expansion',f:{cs:1,cr:1},base:1,heat:1,why:'The shell is full of water with nowhere to grow. Water hardly compresses, so a few degrees are enough to pass the rating.',size:'A small liquid flow: heat duty × expansion ÷ heat capacity. A ¾ × 1 valve is common'},
+  {id:'ret',n:'Only the return valve is shut',c:'Blocked outlet',f:{cr:1},base:0,why:'The water pumps stop at 7.5 barg and the shell takes 10. Warm water can still push back into the supply header. If that line has a check valve, treat the shell as shut in.'},
+  {id:'cw',n:'The cooling water pumps stop',c:'Cooling failure',f:{cw:1},base:0,why:'The push is gone and the return line is still open. What suffers is the gas, which now leaves hot. Check the temperature rating downstream.'},
+  {id:'fire',n:'A pool fire burns at grade',c:'External fire',f:{fire:1},base:0,why:'E-401 stands 11 m up on open grating. API 521 counts pool-fire heat only up to 7.6 m above the surface where a pool can form. A solid floor under the cooler would change the answer.'},
+  {id:'gb',n:'The gas outlet is blocked',c:'Blocked outlet, gas side',f:{gb:1},base:0,why:'That pressure stays in the tubes, 72 barg against a rating of 85. It reaches the shell only if a tube breaks at the same moment, and two unrelated failures at once are not a design case.'}]}},
+
+/* ================= 5 ================= */
+{id:'lpg',n:'LPG loading line',lesson:'Trapped liquid',
+ intro:'P-501 moves LPG from sphere T-501 to a truck bay 400 m away. When loading stops, the shutdown valves close and the pipe stays full.',
+ p:{a:40,b:40,so:22},
+ sl:{a:[18,120,1],b:[18,120,1]},
+ sys:{
+  a:{n:'Long line, XV-501 to XV-502',t:'the long line',w:'pipe',r:p=>p.a,push:'22 barg from P-501, but no limit once it is shut in and warmed',need:1},
+  b:{n:'Bay pipework, XV-502 to XV-503',t:'the bay pipework',w:'pipe',r:p=>p.b,push:'No limit once it is shut in and warmed',need:1},
+  t:{n:'Sphere outlet and pump, up to XV-501',t:'the sphere',r:()=>40,push:'Always open to T-501, which has its own PSV'}},
+ init:()=>({P:{t:8,a:14,b:12,k:8},L:{t:.55}}),
+ go(s,f,p,dt,push){
+  const on=!f.pow&&!f.trip,v1=!(f.x1||f.air),v2=!(f.x2||f.air),v3=!(f.x3||f.air),flow=on&&v1&&v2&&v3?1:0,hd=on?(flow?14:p.so):8;
+  s.r.a=s.r.b=0;
+  if(v1){lag(s,'a',hd,dt);if(v2)lag(s,'b',flow?12:hd,dt)}
+  else if(v2){if(v3){lag(s,'a',8,dt);lag(s,'b',8,dt)}else{if(s.P.b>s.P.a)s.P.a=s.P.b;push('a',1,5,dt);s.P.b=s.P.a}}
+  else push('a',1,5,dt);
+  if(!v2){if(v3)lag(s,'b',8,dt);else push('b',1,5,dt)}
+  lag(s,'t',8,dt);s.q={so:flow,pd:flow,a1:flow,a2:flow,b1:flow,b2:flow}},
+ faults:{
+  x1:{b:'Shut XV-501',note:'shut',say:'The long line loses its open path back to the sphere.'},
+  x2:{b:'Shut XV-502',note:'shut',say:'The line is now split in two. Look at the highlighter colours.'},
+  x3:{b:'Shut XV-503',note:'shut',say:'Loading stops. If P-501 is still running, it goes to shutoff.'},
+  trip:{b:'Stop P-501',note:'stopped',say:'The pump stops. Any pipe still open to the sphere settles at sphere pressure.'},
+  air:{b:'Lose instrument air',note:'',say:'All three shutdown valves fail closed together.'}},
+ fit:['x1','x2','x3','trip'],one:['x1','x2','x3','trip'],
+ spots:{
+  A:{n:'Sphere outlet line',at:()=>'t',for:'t',cap:3,v:'no',why:'This pipe is always open back to the sphere, through a valve that is locked open. The PSV on the sphere covers it.'},
+  B:{n:'Long line, XV-501 to XV-502',at:()=>'a',for:'a',cap:1.5,v:'yes',why:'Once XV-501 and XV-502 shut, this pipe is on its own.'},
+  C:{n:'Bay pipework, XV-502 to XV-503',at:f=>f.x2||f.air?'b':'a',for:'b',cap:1.5,v:'yes',why:'It can be trapped separately from the long line, so it needs its own valve.'}},
+ like:{b:'a'},tail:'The bay pipework gets the same list and its own PSV.',
+ causes:{a:[
+  {id:'sun',n:'The valves shut after loading and the sun warms the pipe',c:'Thermal expansion',f:{x1:1,x2:1,x3:1,trip:1},base:1,heat:1,why:'Trapped LPG gains about 5 bar for every °C. From 14 barg, five degrees of sun is enough to reach 40.',size:'A very small liquid flow. A ¾ × 1 thermal relief valve is usual'},
+  {id:'dead',n:'P-501 runs against a shut valve',c:'Blocked outlet',f:{x3:1},base:0,why:'P-501 stops at 22 barg, sphere pressure included. The pipe takes 40.'},
+  {id:'air',n:'Instrument air is lost',c:'Utility failure',f:{air:1},base:1,heat:1,why:'All three valves fail shut at once and trap every section. The sun does the rest. One failure can lead straight into another cause.',size:'Same thermal expansion flow. The valve is already sized for it'},
+  {id:'surge',n:'XV-503 slams shut during loading',c:'Pressure surge',f:{x3:1},base:0,yes:()=>false,why:'The spike is over in a fraction of a second, too fast for a PSV to lift. Deal with it by closing the valve more slowly or with a proper surge system, not with this PSV.'},
+  {id:'truck',n:'The truck pushes back into the line',c:'Reverse flow',f:{trip:1},base:0,why:'The truck is at about 8 barg and the pipe takes 40.'}]}},
+
+/* ================= 6 ================= */
+{id:'col',n:'Distillation column',lesson:'Loss of cooling',
+ intro:'C-601 boils butane off the top. E-601 condenses it with cooling water into V-601, and P-601 returns part of it as reflux. Steam boils the bottom through E-602. No valve sits between column, condenser and drum.',
+ p:{c:12,st:15},
+ sl:{c:[12,30,1]},
+ sys:{
+  c:{n:'Column, condenser and reflux drum, one open system',t:'C-601',w:'column',r:p=>p.c,push:'Boiling with no cooling, up to about 26 barg, and fire',need:1},
+  s:{n:'Steam side of reboiler E-602',t:'the steam side',r:()=>15,push:'10 barg steam header'},
+  x:{n:'Distillate line, after LV-601',t:'the distillate line',r:()=>19,push:'14 barg, P-601 at shutoff'}},
+ init:()=>({P:{c:8,v:8,s:9.5,x:9},L:{d:.5,c:.15},fl:0}),
+ go(s,f,p,dt,push){
+  const P=s.P.c,Tb=120*Math.pow((P+1)/9,.389),Tt=75*Math.pow((P+1)/9,.556),x=f.tv?2.4:f.air?0:1;
+  const Qr=x*Math.max(0,(184-Tb)/64)*(f.fv?.86:1),cw=f.cw||f.pow?0:1,Qc=cw*(1-s.fl)*Math.max(0,(Tt-32)/43),on=!(f.rp||f.pow),out=on&&s.L.d>.03?1:0;
+  s.L.d=cl(s.L.d+.24*(Qc-out)*dt,0,1);
+  if(s.L.d>=1)s.fl=cl(s.fl+.6*(Qc-out)*dt,0,1);else s.fl=cl(s.fl-.5*dt,0,1);
+  push('c',Qr-Qc+(f.fire?1:0)+(f.tube?.3*Math.max(0,10-P):0),2.2,dt);
+  if(s.fl<.85)s.P.v=s.P.c;else lag(s,'v',Math.min(s.P.c,s.P.v),dt,2);
+  lag(s,'s',x?9.5:0,dt);
+  s.q={ov:Qr*(1-s.fl),cd:Qc,dl:out,rf:out,di:out,dx:out,st:x*Math.max(0,(184-Tb)/64),bo:x?1:.3,rb:Qr,rl:Qr,fd:f.fv?1.8:f.pow?0:1,bt:f.pow?0:1,cwi:cw,cwo:cw}},
+ faults:{
+  cw:{b:'Lose cooling water',note:'no water',say:'Nothing condenses the vapour, but the reboiler keeps making it.'},
+  rp:{b:'Trip reflux pump',note:'tripped',say:'Condensate keeps arriving in V-601 and nothing takes it out. Watch what happens once the drum is full.'},
+  tv:{b:'TV-601 wide open',note:'stuck open',say:'Full steam makes more vapour than the condenser was built for.'},
+  pow:{b:'Power cut',note:'tripped',say:'Every motor stops: water pumps, reflux pump and feed pump. Steam does not need electricity.'},
+  fire:{b:'Fire under the column',note:'',say:'Fire boils the liquid in the bottom, on top of whatever the reboiler does.'},
+  tube:{b:'Break a reboiler tube',note:'tube broken',say:'Steam at 10 barg leaks into the column.'},
+  fv:{b:'FV-601 wide open',note:'stuck open',say:'Extra cold feed enters and condenses some of the vapour.'},
+  air:{b:'Lose instrument air',note:'',say:'TV-601 is FC, so the steam shuts off.'}},
+ fit:['fv','tv'],
+ spots:{
+  A:{n:'Overhead line, at the column top',at:()=>'c',for:'c',cap:1.35,v:'yes',why:'Vapour from the trays reaches it first, and nothing in between can shut or flood. One PSV covers the column, the condenser and the drum.'},
+  B:{n:'Top of reflux drum V-601',at:(f,s)=>s.fl<.85?'c':'v',for:'c',cap:1.35,v:'poor',why:'It works on most days. When the reflux pump stops, liquid fills the drum and floods the condenser, and this PSV is cut off from the column.'},
+  C:{n:'Distillate line, after LV-601',at:()=>'x',for:'c',cap:4,v:'cut',why:'A pump and a control valve stand between this PSV and the column. It cannot feel the column at all.'},
+  D:{n:'Steam line to the reboiler',at:()=>'s',for:'s',cap:4,v:'no',why:'The steam header is at 10 barg and this side is rated for 15.'}},
+ causes:{c:[
+  {id:'cw',n:'Cooling water to E-601 is lost',c:'Cooling failure',f:{cw:1},base:1,heat:1,lim:1,why:'The reboiler keeps boiling and nothing condenses the vapour. On many columns this is the biggest case.',size:'The overhead vapour that no longer condenses, at relieving pressure'},
+  {id:'rp',n:'Reflux pump P-601 stops',c:'Reflux failure',f:{rp:1},base:1,heat:1,lim:1,why:'V-601 fills up, the liquid backs into the condenser and covers its tubes. Condensing stops. Boiling does not.',size:'The same vapour load, once the condenser is flooded'},
+  {id:'valve',n:'The overhead vapour line is blocked',c:'Blocked outlet',f:{},base:0,why:'Follow the line from the column to the condenser. There is no valve in it to shut. If someone adds one, this case comes back.'},
+  {id:'pow',n:'The power goes off across the site',c:'Power failure',f:{pow:1},base:1,heat:1,lim:1,why:'Water pumps and reflux pump stop together while the steam keeps coming. One cause with many effects is a single case, so this is not double jeopardy.',size:'Heat balance with the condenser and the reflux both gone'},
+  {id:'tube',n:'A reboiler tube breaks',c:'Tube rupture',f:{tube:1},base:0,yes:p=>TEST*p.c<p.st,why:'The column was tested to 1.3 × 12 = 15.6 barg, which is above the 15 barg design pressure of the steam side. API 521 then asks for no tube rupture relief.'},
+  {id:'tv',n:'Steam valve TV-601 sticks wide open',c:'Abnormal heat input',f:{tv:1},base:1,heat:1,lim:1,why:'The reboiler runs flat out and makes more vapour than the condenser can take.',size:'Vapour made at full steam minus what the condenser still takes'},
+  {id:'fv',n:'Feed valve FV-601 sticks wide open',c:'Control valve failure',f:{fv:1},base:0,why:'The feed pump stops at 11 barg, below the 12 barg rating. The extra feed is also cold, so it knocks the pressure down.'},
+  {id:'air',n:'Instrument air is lost',c:'Utility failure',f:{air:1},base:0,why:'TV-601 is FC, so losing air shuts off the heat. Always read the fail positions before you judge a utility failure.'},
+  {id:'fire',n:'A pool fire burns under the column',c:'External fire',f:{fire:1,air:1,pow:1},base:1,heat:1,why:'The bottom of the column and the reflux drum hold flammable liquid close to grade.',size:'Vapour from the wetted walls: bottom liquid, tray liquid and reflux drum'}]}},
+
+/* ================= 7 ================= */
+{id:'rx',n:'Batch reactor',lesson:'Runaway reaction',
+ intro:'R-701 runs a polymerisation that gives off heat, at 80 °C and 2 barg. Water in the jacket carries the heat away. Nitrogen keeps air out, and a little gas leaves to the scrubber.',
+ p:{r:6,so:5.5},
+ sl:{r:[4,12,.5]},
+ sys:{
+  r:{n:'Reactor and vent line, up to PV-701',t:'R-701',w:'reactor',r:p=>p.r,push:'8 barg nitrogen, and a runaway with no limit',need:1},
+  j:{n:'Cooling jacket',t:'the jacket',r:()=>8,push:'5.5 barg, water pumps at shutoff'},
+  n:{n:'Nitrogen header, up to PCV-701',t:'the nitrogen header',r:()=>16,push:'8 barg header'}},
+ init:()=>({P:{r:2,j:4,v:.2,n:8},L:{r:.6},T:80,G:1}),
+ go(s,f,p,dt,push){
+  const P=s.P.r,wet=f.cw||f.pow?.02:1,mix=f.pow?.35:1;
+  const gen=Math.min(9,(f.cat?2.6:1)*Math.exp((s.T-80)/14.4)),rem=wet*mix*cl(1+.25*(s.T-80),0,1.6)*(s.T-20)/60;
+  const dT=1.9*(gen-rem)+(f.fire?3.5:0),pv=Math.exp((s.T-80)/25),dpv=pv/25;
+  const n2=f.n2?3*root((8-P)/6):0,out=f.vent?0:.6*root(P/2),wt=f.leak?.9*Math.max(0,p.so-P):0;
+  push('r',1.3*(n2+.6*Math.min(gen,3)-out+wt)+dpv*dT,1,dt);
+  const r=s.r.r||0,y=cl(pv/Math.max(.1,P),0,1);
+  s.T=cl(s.T+dT*dt-(r*y/dpv)*dt,20,260);if(!f.leak)s.L.r=.6;else s.L.r=cl(s.L.r+wt*.04*dt,.3,.95);
+  lag(s,'j',f.cw||f.pow?.5:4,dt);
+  s.q={n1:f.n2?1.6:.15,n2:f.n2?1.6:.15,vt:out/.6,vx:out/.6,fd:f.pow?0:1,ci:f.cw||f.pow?0:1,co:f.cw||f.pow?0:1}},
+ faults:{
+  cw:{b:'Lose cooling water',note:'no water',say:'Heat builds up in the batch. A warmer batch reacts faster and makes more heat.'},
+  pow:{b:'Power cut',note:'tripped',say:'The stirrer and the water pumps stop. The reaction does not.'},
+  n2:{b:'PCV-701 wide open',note:'stuck open',say:'The regulator no longer holds the nitrogen back. The reactor heads for header pressure.'},
+  vent:{b:'Shut PV-701',note:'shut',say:'The reaction keeps making gas and it has no way out.'},
+  cat:{b:'Double the catalyst',note:'2 × catalyst',say:'The batch makes heat faster than the jacket can remove it.'},
+  leak:{b:'Jacket leak',note:'leaking',say:'Cooling water pushes into the reactor until the two pressures meet.'},
+  fire:{b:'Fire under R-701',note:'',say:'Fire heats the batch from outside, and the reaction joins in.'}},
+ fit:['vent','n2'],
+ spots:{
+  A:{n:'Head of R-701',at:()=>'r',for:'r',cap:8,v:'yes',why:'It sits on the vapour space of the reactor, with no valve in between.'},
+  B:{n:'Vent line, after PV-701',at:()=>'v',for:'r',cap:12,v:'cut',why:'PV-701 can shut, or simply be too small, and then the reactor cannot reach this PSV.'},
+  C:{n:'Jacket outlet line',at:()=>'j',for:'j',cap:5,v:'no',why:'The water pumps stop at 5.5 barg and the jacket takes 8.'},
+  D:{n:'Nitrogen header, before PCV-701',at:()=>'n',for:'n',cap:5,v:'no',why:'This pipe carries 8 barg and is rated for 16. The weak part is the reactor, on the other side of the regulator.'}},
+ causes:{r:[
+  {id:'cw',n:'Cooling water to the jacket is lost',c:'Chemical reaction',f:{cw:1},base:1,heat:1,why:'The reaction roughly doubles its speed for every 10 °C, so it runs away.',size:'Two-phase flow, from runaway tests in a calorimeter'},
+  {id:'n2',n:'Nitrogen regulator PCV-701 sticks open',c:'Control valve failure',f:{n2:1},base:1,why:'The header is at 8 barg and the reactor takes 6. Small utility connections are easy to miss, so check every one.',size:'Nitrogen through the regulator wide open'},
+  {id:'leak',n:'The jacket leaks into the reactor',c:'Heat transfer failure',f:{leak:1},base:0,why:'The water pumps stop at 5.5 barg and the reactor takes 6. Still ask the chemist whether water reacts with this batch.'},
+  {id:'pow',n:'The power goes off',c:'Power failure',f:{pow:1},base:1,heat:1,why:'Stirrer and cooling water stop together, and the reaction carries on without them.',size:'Two-phase flow, from runaway tests in a calorimeter'},
+  {id:'vent',n:'Vent valve PV-701 shuts',c:'Blocked outlet',f:{vent:1},base:1,heat:1,why:'The reaction keeps making gas, and it has nowhere to go.',size:'The gas made by the reaction at its fastest'},
+  {id:'cat',n:'Someone adds double the catalyst',c:'Human error',f:{cat:1},base:1,heat:1,why:'Wrong recipe, wrong order and wrong amount all count as causes for a reactor. Here the jacket cannot keep up.',size:'Two-phase flow, from tests that include the wrong recipe'},
+  {id:'th',n:'The liquid expands as it warms',c:'Thermal expansion',f:{},base:0,why:'The reactor has a vapour space, so the liquid can swell. This cause is for systems full of liquid.'},
+  {id:'fire',n:'A pool fire burns under the reactor',c:'External fire',f:{fire:1,pow:1,vent:1},base:1,heat:1,why:'Fire heats the batch directly and can start the runaway as well.',size:'Fire heat plus reaction heat, checked as two-phase flow'}]}}
+];
+
+/* keep numbers and units on one line */
+const nb=t=>t.replace(/(\d) (%|barg|bar|m|°C)(?![a-z])/g,'$1\u00a0$2').replace(/(\d) × (\d)/g,'$1\u00a0×\u00a0$2').replace(/API (\d)/g,'API\u00a0$1');
+(function walk(o){for(const k in o)if(typeof o[k]==='string')o[k]=nb(o[k]);else if(o[k]&&typeof o[k]==='object')walk(o[k])})(PLANTS);
+
+/* ---------- running a plant ---------- */
+/* a PSV opens at set, is fully open 10 % above it and reseats 7 % below; solved together with the pressure so it stays stable */
+function begin(k,p){const i=k.init(p);return{t:0,q:{},r:{},v:{},dead:{},att:{},...i}}
+function tick(k,s,f,p,psv,dt,keep){
+  s.att={};
+  for(const id of psv){const o=k.spots[id],y=o.at(f,s),set=k.sys[o.for].r(p),a=s.att[y];s.att[y]=a?{cap:a.cap+o.cap,set:Math.min(a.set,set)}:{cap:o.cap,set}}
+  const push=(y,net,C,dt)=>{
+    let P=s.P[y],r=0;const a=s.att[y],v=s.v[y]||(s.v[y]={open:false,lift:0});
+    if(s.dead[y]){s.P[y]=P*Math.max(0,1-3*dt);s.r[y]=0;v.open=false;v.lift=0;return}
+    if(a&&!v.open&&P>=a.set)v.open=true;if(!a)v.open=false;
+    let N=P+dt*C*net;
+    if(a&&v.open){const lo=.99*a.set,b=.11*a.set;N=(P+dt*C*(net+a.cap*lo/b))/(1+dt*C*a.cap/b);let h=(N-lo)/b;if(h>1){h=1;N=P+dt*C*(net-a.cap)}else if(h<0){h=0;N=P+dt*C*net}
+      r=a.cap*h;v.lift=h;if(N<.93*a.set){v.open=false;v.lift=0}}else v.lift=0;
+    s.P[y]=Math.max(0,N);s.r[y]=r};
+  k.go(s,f,p,dt,push);s.t+=dt;
+  if(!keep)for(const y in k.sys)if(!s.dead[y]&&s.P[y]>=2*k.sys[y].r(p))s.dead[y]=s.t}
+/* fire allows 21 % accumulation, everything else 10 % for a single valve */
+const limit=(k,y,p,f)=>k.sys[y].r(p)*(f&&f.fire?1.21:1.1);
+/* play a set of faults without drawing; keep = let pressure go as far as it can, without failing the vessel */
+function play(k,p,f,psv,keep,T=45,hz=120){const s=begin(k,p),mx={},dt=1/hz,top={};let was='';for(const y in k.sys){mx[y]=s.P[y];top[y]=12.5*k.sys[y].r(p)}
+  for(let i=0;i<T*hz;i++){tick(k,s,f,p,psv,dt,keep);let far=false;for(const y in k.sys){if(s.P[y]>mx[y])mx[y]=s.P[y];if(keep&&s.P[y]>top[y])far=true}if(far)break;if(i%(hz*2)===0){const now=JSON.stringify([s.P,s.L,s.fl,s.T],(q,v)=>typeof v==='number'?+v.toFixed(4):v);if(now===was)break;was=now}}
+  return{s,mx,end:s.P}}
+/* one cause: how far it goes with no relief, and whether that passes the rating */
+/* with no relief on it the pressure does not depend on the rating, so one run per cause is enough */
+function judge(k,y,c,p){const R=k.sys[y].r(p);if(!c.run)c.run={};if(!c.run[y]){const m=play(k,k.p,c.f,[],true,120,60).mx[y];c.run[y]={max:m,free:m>=12*k.sys[y].r(k.p)||!!(c.heat&&!c.lim)}}
+  const{max,free}=c.run[y];return{max,free,yes:c.yes?c.yes(p):max>R*1.001}}
+/* the written answer, adjusted when the learner changes the rating */
+function verdict(k,y,c,p){const j=judge(k,y,c,p),R=k.sys[y].r(p),was=!!c.base;let why=c.why;
+  if(j.yes!==was)why=j.yes?`At ${fmt(R)} barg this now applies. It can reach ${fmt(j.max)} barg.`:c.yes?`Not any more. The test pressure of 1.3 × ${fmt(R)} = ${fmt(TEST*R)} barg now covers the other side.`:`Not any more. The most it can reach is ${fmt(j.max)} barg, and the rating is now ${fmt(R)}.`;
+  return{...j,why}}
+const fmt=x=>x>=20||Math.abs(x-Math.round(x))<.05?String(Math.round(x)):x.toFixed(1);
+const casesOf=(k,y)=>k.causes[y]||(k.like?k.causes[k.like[y]]:[]);
+/* does a layout hold every case of every system that needs protection? */
+function layout(k,p,psv){const out=[];for(const y in k.sys){if(!k.sys[y].need)continue;const bad=[];let n=0;
+    for(const c of casesOf(k,y)){if(!c.base)continue;n++;const o=play(k,p,c.f,psv,false,24);if(o.mx[y]>limit(k,y,p,c.f)*1.005||o.s.dead[y])bad.push(c)}
+    out.push({y,n,bad})}return out}
+</script>
+<script id="draw">
+/* ---------- drawing kit: every sheet is 400 units wide, symbols follow normal P&ID practice ---------- */
+function kit(k){
+  const L={hl:[],fi:[],fr:[],ln:[],sy:[],tx:[],pn:[],sp:[]};
+  const T=(x,y,t,o={})=>{const a=[].concat(t);return`<text class="${o.c||'lb'}" x="${x}" y="${y}" text-anchor="${o.a||'start'}"${o.d||''}>${a.map((q,i)=>i?`<tspan x="${x}" dy="1.14em">${q}</tspan>`:q).join('')}</text>`};
+  const hot=(f,x,y,w=40,h=40)=>f?`<rect class="hit" x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}"/>`:'';
+  const act=(f,inner,name)=>f?`<g class="tap" data-f="${f}" role="button" tabindex="0" aria-pressed="false" aria-label="${name}">${inner}</g>`:`<g>${inner}</g>`;
+  const b={
+    text:(x,y,t,o)=>L.tx.push(T(x,y,t,o)),
+    /* pipe: highlighter underneath, ink on top, moving dashes inside the ink */
+    pipe(id,d,z,o={}){L.hl.push(`<path class="hl" data-p="${id}" data-y="${z||''}" d="${d}"/>`);L.ln.push(`<path class="ln" d="${d}"/><path class="fl${o.g?' g':''}" data-q="${o.q||id}" d="${d}"/>`)},
+    tie:d=>L.ln.push(`<path class="tie" d="${d}"/>`),
+    shape(y,d,box,o={}){const id='c-'+k.id+'-'+(o.id||y);L.fi.push(`<clipPath id="${id}"><path d="${d}"/></clipPath><path class="vf" data-y="${y}" d="${d}"/>${o.lv||o.full?`<g clip-path="url(#${id})"><g class="lg" ${o.lv?`data-l="${o.lv}"`:''} data-b="${box.join()}"><rect class="lq" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]+4}"/><rect fill="url(#wl)" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]+4}"/><path class="sf" d="M${box[0]} ${box[1]}H${box[0]+box[2]}"/></g></g>`:''}`);L.ln.push((o.in||'')+`<path class="ol" data-o="${y}" d="${d}"/>`)},
+    drum(y,x,t,w,h,o={}){const r=Math.min(h*.27,w*.2);b.shape(y,`M${x+r} ${t}H${x+w-r}A${r} ${h/2} 0 0 1 ${x+w-r} ${t+h}H${x+r}A${r} ${h/2} 0 0 1 ${x+r} ${t}Z`,[x,t,w,h],o)},
+    tall(y,x,t,w,h,o={}){const r=w*.25;b.shape(y,`M${x} ${t+r}A${w/2} ${r} 0 0 1 ${x+w} ${t+r}V${t+h-r}A${w/2} ${r} 0 0 1 ${x} ${t+h-r}Z`,[x,t,w,h],o)},
+    /* number that follows the model; big = main reading */
+    num:(y,x,t,o={})=>L.tx.push(`<text class="pv${o.i?' in':''}" data-n="${y}" x="${x}" y="${t}" text-anchor="${o.a||'middle'}"></text>`),
+    rate:(y,x,t,pre,o={})=>L.tx.push(`<text class="lb${o.i?' in':''}" data-r="${y}" data-pre="${pre}" x="${x}" y="${t}" text-anchor="${o.a||'middle'}"></text>`),
+    valve(x,y,o={}){const cv=o.t==='cv'||o.t==='xv',s=o.t==='chk'?'<path class="sv" d="M-10-7V7L10-7V7"/><circle class="dot" cx="-10" cy="-7" r="2.6"/>':
+        `<path class="sv bt" d="M-11-7L11 7V-7L-11 7Z"/>${cv?`<path class="sv" d="M0 0V-12"/>${o.t==='cv'?'<path class="sv dm" d="M-8-12A8 8 0 0 1 8-12Z"/>':'<path class="sv dm" d="M-7-12V-24H7V-12Z"/>'}`:'<path class="sv" d="M0 0V-10M-6-10H6"/>'}`;
+      L.sy.push(act(o.f,`<g transform="translate(${x} ${y}) rotate(${o.r||0})"><rect class="bk" x="-11.5" y="-7.5" width="23" height="15"/>${s}</g>${hot(o.f,x+(o.r?6:0),y-(o.r?0:5))}`,`${o.lb||'Check valve'}, tap to break or repair`));
+      if(o.lb&&!o.mute)L.tx.push(T(o.lx??x,o.ly??y+22,o.lb,{a:o.la||'middle'}));if(o.fc)L.tx.push(T(o.fx??x+12,o.fy??y-12,o.fc,{a:o.fa||'start',c:'lm'}))},
+    pump(id,x,y,o={}){L.sy.push(act(o.f,`<g transform="translate(${x} ${y})"><path class="sv" d="M-9 9L-13 16H13L9 9"/><circle class="sv pc" r="13"/><g class="im" data-s="${id}">${o.t==='p'?'<path class="sv" d="M-7-5H5M-7 5H5M5-8V8"/>':'<path class="sv" d="M0 0L0-9M0 0L7.8 4.5M0 0L-7.8 4.5"/><circle r="2.2" class="dot"/>'}</g></g>${hot(o.f,x,y,42,42)}`,`${o.lb||'Pump'}, tap to stop or start`));if(o.tx)L.tx.push(T(o.lx??x,o.ly??y+32,o.tx,{a:o.la||'middle'}))},
+    note:(f,x,y,o={})=>L.pn.push(`<text class="rp" data-f="${f}" x="${x}" y="${y}" text-anchor="${o.a||'middle'}">${o.t||''}</text>`),
+    end(x,y,dir=1){L.ln.push(`<path class="ar" d="M${x} ${y}l${-9*dir}-5v10z"/>`)},
+    grade(y,x0,x1){let d=`M${x0} ${y}H${x1}`;for(let x=x0+6;x<x1;x+=12)d+=`M${x} ${y}l-5 6`;L.ln.push(`<path class="gr" d="${d}"/>`)},
+    fire(x,y,n,sc=1,f='fire'){let s='';for(let i=0;i<n;i++){const u=x+i*17*sc,v=sc*(.86+.3*((i*7)%3)/2);s+=`<g transform="translate(${u} ${y}) scale(${v})"><g class="fm" style="animation-delay:${-(i*.23)%1}s"><path class="f1" d="M0 0C-13-2-14-15-7-25C-6-19-3-18-3-22C-4-32 1-40 4-46C4-37 13-31 12-16C11-6 7-1 0 0Z"/><path class="f2" d="M0 0C-7-1-8-9-3-16C-2-11 0-13 1-20C6-14 8-10 6-5C5-2 3 0 0 0Z"/></g></g>`}L.fr.push(`<g class="fire" data-fire="${f}">${s}</g>`)},
+    boom:(y,x,t)=>L.pn.push(`<g class="boom" data-boom="${y}" transform="translate(${x} ${t}) scale(.76)"><path d="M0-34L7-13L27-22L15-3L38 5L14 10L22 31L2 17L-11 35L-12 13L-36 15L-18 2L-32-17L-9-12Z"/></g>`),
+    raw:(l,s)=>L[l].push(s),
+    /* a place where a PSV can go: tag first, then the valve itself once chosen */
+    spot(id,px,py,x,y){const o=k.spots[id],stub=px===x?`M${px} ${py}V${y+9}`:`M${px} ${py}H${x}V${y+9}`;
+      L.sp.push(`<g class="spot" data-spot="${id}" role="button" tabindex="0" aria-pressed="false" aria-label="Position ${id}: ${o.n}"><g class="tg"><path class="st" d="${stub}"/><circle cx="${x}" cy="${y}" r="11.5"/><text x="${x}" y="${y}" text-anchor="middle" dy=".35em">${id}</text></g><g class="ps"><path class="hs" d="M${x+10} ${y}H${x+25}V${y-19}"/><path class="pr" d="${stub}"/><path class="pr dc" d="M${x+9} ${y}H${x+25}V${y-15}"/><path class="pa" d="M${x+25} ${y-21}l-5 9h10z"/><path class="pb" d="M${x} ${y}L${x-7} ${y+10}H${x+7}ZM${x} ${y}L${x+10} ${y-7}V${y+7}Z"/><path class="pr" d="M${x} ${y}V${y-4}L${x-4} ${y-6}L${x+4} ${y-9}L${x-4} ${y-12}L${x+4} ${y-15}L${x} ${y-17}V${y-20}"/><circle class="id" cx="${x-15}" cy="${y-9}" r="8.5"/><text class="it" x="${x-15}" y="${y-9}" text-anchor="middle" dy=".35em">${id}</text></g><rect class="hit" x="${x-21}" y="${y-23}" width="46" height="44"/></g>`)}
+  };
+  /* a fixed PSV, for the reference drawings */
+  b.psv=(px,py,x,y)=>{L.sp.push(`<g><path class="pr" d="M${px} ${py}H${x}V${y+9}M${x+9} ${y}H${x+22}V${y-12}"/><path class="pa" d="M${x+22} ${y-19}l-5 9h10z"/><path class="pb" d="M${x} ${y}L${x-7} ${y+10}H${x+7}ZM${x} ${y}L${x+10} ${y-7}V${y+7}Z"/><path class="pr" d="M${x} ${y}V${y-4}L${x-4} ${y-6}L${x+4} ${y-9}L${x-4} ${y-12}L${x+4} ${y-15}L${x} ${y-17}V${y-19}"/></g>`)};
+  return{b,L}}
+function sheet(k){const{b,L}=kit(k),[y0,H]=DRAW[k.id](b,k);
+  return`<svg id="sv" viewBox="0 ${y0} 400 ${H-y0}" role="group" aria-label="P&amp;ID: ${k.n}"><defs><pattern id="wl" width="14" height="6" patternUnits="userSpaceOnUse"><path class="wv" d="M0 3H9M11 3H14"/></pattern></defs><g>${L.hl.join('')}</g><g>${L.fi.join('')}</g><g>${L.fr.join('')}</g><g>${L.ln.join('')}</g><g>${L.sy.join('')}</g><g>${L.tx.join('')}</g><g>${L.sp.join('')}</g><g>${L.pn.join('')}</g></svg>`}
+
+const DRAW={
+drum(b){
+  b.raw('ln','<path class="ol" d="M16 158L41 144L66 158V218H16Z"/>');b.raw('fi','<path class="lq" d="M17 186H65V217H17Z"/><path fill="url(#wl)" d="M17 186H65V217H17Z"/><path class="sf" d="M17 186H65"/>');b.text(41,176,'T-100',{a:'middle'});b.text(41,206,'atm.',{a:'middle'});
+  b.pipe('suc','M66 204H91');b.pipe('dis','M104 191V52H149','l');b.pipe('inl','M171 52H224V100','d');
+  b.drum('d',200,100,158,62,{lv:'d'});b.pipe('out','M232 162V216H271','d');b.pipe('tail','M293 216H394','d');b.end(397,216);
+  b.pump('suc',104,204,{f:'pow',lb:'P-101',tx:['P-101','shutoff 16 barg'],ly:236});b.note('pow',122,196,{a:'start',t:'tripped'});
+  b.valve(104,160,{t:'chk',r:-90,f:'chk'});b.note('chk',120,165,{a:'start',t:'stuck open'});b.text(120,122,['pipe','rated 19'],{c:'lm'});
+  b.valve(160,52,{t:'cv',f:'fcv',lb:'FCV-101',fc:'FC'});b.note('fcv',160,24,{t:'stuck open'});
+  b.rate('d',279,120,'V-101, rated ',{i:1});b.num('d',279,146,{i:1});
+  b.valve(282,216,{f:'hv',lb:'HV-101'});b.note('hv',282,196,{t:'shut'});b.text(392,238,'charge pump',{a:'end',c:'lm'});
+  b.grade(254,196,394);b.fire(250,254,5,1.05);b.boom('d',350,106);
+  b.spot('A',104,112,64,96);b.spot('B',326,100,326,74);b.spot('C',340,216,340,190);return[8,264]},
+
+pumps(b){
+  b.raw('ln','<path class="ol" d="M12 50H64V172H12Z"/>');b.raw('fi','<path class="lq" d="M13 76H63V171H13Z"/><path fill="url(#wl)" d="M13 76H63V171H13Z"/><path class="sf" d="M13 76H63"/>');b.text(38,114,['T-200','atm.'],{a:'middle'});
+  b.pipe('sc','M64 72H105');b.pipe('cd','M131 72H235','c');b.pipe('cn','M257 72H338','c');
+  b.pipe('sp','M64 164H105');b.pipe('pd','M131 164H235','p');b.pipe('pn','M257 164H338','p');b.pipe('hd','M338 72V164M338 118H394','h');b.end(397,118);
+  b.pump('sc',118,72,{f:'pow',lb:'P-201',tx:'P-201 centrifugal',ly:46});b.text(118,103,'shutoff 28 barg',{a:'middle',c:'lm'});
+  b.pump('sp',118,164,{t:'p',f:'pow',lb:'P-202',tx:'P-202 plunger',ly:196});b.text(118,211,'no shutoff limit',{a:'middle',c:'lm'});
+  b.valve(83,164,{f:'suc',lb:'P-202 suction valve',mute:1});b.note('suc',83,146,{t:'shut'});b.note('pow',138,140,{a:'end',t:'tripped'});b.note('pow',118,30,{t:'tripped'});
+  b.valve(154,72,{t:'chk',f:'chk'});b.valve(154,164,{t:'chk',f:'chk'});b.note('chk',146,59,{a:'start',t:'leaking'});b.note('chk',146,151,{a:'start',t:'leaking'});
+  b.valve(246,72,{f:'hvc',lb:'HV-201',ly:55});b.valve(246,164,{f:'hvp',lb:'HV-202',ly:147});b.note('hvc',256,92,{a:'start',t:'shut'});b.note('hvp',256,184,{a:'start',t:'shut'});
+  b.num('c',206,98);b.rate('c',206,113,'rated ');b.num('p',206,190);b.rate('p',206,205,'rated ');
+  b.text(392,108,'Header',{a:'end'});b.text(392,136,'20 barg',{a:'end'});
+  b.boom('p',212,150);b.boom('c',212,58);b.spot('A',188,72,188,46);b.spot('B',188,164,188,138);b.spot('C',298,164,298,138);return[14,220]},
+
+sep(b){
+  b.pipe('fd','M4 98H41','f',{g:1});b.pipe('in','M63 98H78','h',{g:1});b.drum('h',78,70,134,58,{lv:'h'});
+  b.pipe('go','M190 70V36H239','h',{g:1});b.pipe('gx','M261 36H394','h',{g:1});b.end(397,36);
+  b.pipe('li','M120 128V145','h');b.pipe('ld','M120 167V213H196','l');b.drum('l',196,184,148,58,{lv:'l'});
+  b.pipe('lg','M308 184V148H323','l',{g:1});b.pipe('lx','M345 148H394','g',{g:1});b.end(397,148);
+  b.pipe('lo','M222 242V276H325','l');b.pipe('ly','M347 276H394','o');b.end(397,276);
+  b.text(4,30,'Wells, up to 90 barg');b.text(4,138,['pipe','rated 100'],{c:'lm'});
+  b.valve(52,98,{t:'cv',f:'pvi',lb:'PV-301',lx:50,ly:120,fc:'FC',fx:40,fa:'end'});b.note('pvi',52,70,{t:'stuck open'});
+  b.valve(250,36,{t:'xv',f:'hvg',lb:'HV-301',fc:'FC',fx:239,fy:24,fa:'end'});b.note('hvg',262,27,{a:'start',t:'shut'});b.text(392,56,'Export, 55 barg',{a:'end',c:'lm'});
+  b.rate('h',145,90,'V-301, rated ',{i:1});b.num('h',145,114,{i:1});
+  b.valve(120,156,{t:'cv',r:90,f:'lvo',lb:'LV-301',lx:105,ly:161,la:'end',fc:'FC',fx:146,fy:161});b.note('lvo',164,161,{a:'start',t:'stuck open'});
+  b.rate('l',270,204,'V-302, rated ',{i:1});b.num('l',270,228,{i:1});
+  b.valve(334,148,{t:'cv',f:'pvl',lb:'PV-302',lx:318,ly:122,fc:'FC',fx:321,fy:138,fa:'end'});b.note('pvl',348,140,{a:'start',t:'shut'});b.text(394,168,['Fuel gas','3 barg'],{a:'end',c:'lm'});
+  b.valve(336,276,{t:'cv',f:'lvl',lb:'LV-302',lx:320,ly:297,la:'end',fc:'FC',fx:322,fy:264,fa:'end'});b.note('lvl',352,262,{a:'start',t:'shut'});b.text(392,297,'To storage',{a:'end',c:'lm'});
+  b.grade(306,130,394);b.fire(176,306,6,1.05);b.fire(158,186,3,.95);b.note('air',4,240,{a:'start',t:'no air: FC valves shut'});b.boom('l',338,192);b.boom('h',210,76);
+  b.spot('A',20,98,20,64);b.spot('B',146,70,146,44);b.spot('C',252,184,252,158);b.spot('D',368,148,368,120);b.spot('E',276,276,276,262);return[8,314]},
+
+cool(b){
+  b.pipe('gi','M4 122H98','g',{g:1});b.pipe('gx','M304 122H361','g',{g:1});b.pipe('gz','M383 122H394','g',{g:1,q:'gx'});b.end(397,122);
+  b.pipe('cs','M4 196H69','u');b.pipe('ci','M91 196H160V152','s');b.pipe('co','M240 92V46H305','s');b.pipe('cr','M327 46H394','r');b.end(397,46);
+  b.raw('fi','<path class="vf" data-y="g" d="M120 92H110A12 30 0 0 0 110 152H120ZM280 92H290A12 30 0 0 1 290 152H280Z"/>');
+  b.shape('s','M120 92H280V152H120Z',[120,92,160,60],{full:1,in:'<path class="tu" d="M120 98H280M120 103H280M120 141H280M120 146H280"/>'});b.raw('ln','<path class="ol" d="M120 92H110A12 30 0 0 0 110 152H120ZM280 92H290A12 30 0 0 1 290 152H280ZM120 86V158M280 86V158"/>');
+  b.raw('pn','<g class="lk" data-f="tube"><path d="M138 144l5-5l5 6l6-7M156 144l-4 5l7 3l-3 6"/></g>');b.note('tube',184,86,{t:'tube broken'});
+  b.rate('s',200,115,'E-401 shell, rated ',{i:1});b.num('s',200,135,{i:1});
+  b.text(4,110,'Hot gas, 60 barg');b.text(4,144,'tubes rated 85',{c:'lm'});
+  b.valve(372,122,{f:'gb',lb:'Gas outlet valve',mute:1});b.note('gb',372,102,{t:'shut'});
+  b.valve(316,46,{f:'cr',lb:'HV-402',ly:68});b.note('cr',318,28,{t:'shut'});b.text(392,68,'Return',{a:'end',c:'lm'});
+  b.valve(80,196,{f:'cs',lb:'HV-401',ly:180-3});b.note('cs',104,184,{a:'start',t:'shut'});b.text(4,218,['Water supply','shutoff 7.5 barg'],{c:'lm'});b.note('cw',4,250,{a:'start',t:'pumps stopped'});
+  b.raw('ln','<path class="tie" d="M136 152V256M264 152V256"/><path class="gt" d="M112 164H296"/>');b.text(272,180,['open grating,','11 m above grade'],{c:'lm'});
+  b.raw('ln','<path class="hgt" d="M112 214H394"/>');b.text(392,228,'fire limit, 7.6 m',{a:'end',c:'lm'});
+  b.grade(256,112,394);b.fire(172,256,4,.9);b.boom('s',278,96);
+  b.spot('A',334,122,334,98);b.spot('B',274,46,274,22);b.spot('C',366,46,366,22);b.spot('D',32,196,32,170);return[-5,264]},
+
+lpg(b){
+  b.raw('fi','<clipPath id="c-sph"><circle cx="58" cy="80" r="40"/></clipPath><circle class="vf" data-y="t" cx="58" cy="80" r="40"/><g clip-path="url(#c-sph)"><rect class="lq" x="18" y="80" width="80" height="44"/><rect fill="url(#wl)" x="18" y="80" width="80" height="44"/><path class="sf" d="M18 80H98"/></g>');
+  b.raw('ln','<path class="tie" d="M28 106L22 140M88 106L94 140M14 140H102"/><circle class="ol" cx="58" cy="80" r="40"/><path class="sv k" d="M58 40V31M58 24L51 33H65ZM58 24L68 17V31ZM58 24V20L54 18L62 15L54 12L58 10M68 24H80V12"/><path class="ar" d="M80 6l-5 9h10z"/>');
+  b.pipe('so','M58 120V172H75','t');b.pipe('pd','M101 172H139','t');b.pipe('a1','M161 172H205','a');b.pipe('a2','M213 172H247','a');b.pipe('b1','M269 172H315','b');b.pipe('b2','M337 172H394','k');b.end(397,172);
+  b.raw('ln','<path class="sv" d="M203 181l5-18M210 181l5-18"/>');
+  b.pump('so',88,172,{f:'trip',lb:'P-501',tx:['P-501','shutoff 22 barg'],lx:62,ly:203});b.note('trip',73,187,{a:'end',t:'stopped'});b.valve(58,149,{r:90,lb:'LO',lx:44,ly:154,la:'end'});
+  b.valve(150,172,{t:'xv',f:'x1',lb:'XV-501',ly:194,fc:'FC'});b.valve(258,172,{t:'xv',f:'x2',lb:'XV-502',ly:194,fc:'FC'});b.valve(326,172,{t:'xv',f:'x3',lb:'XV-503',ly:194,fc:'FC'});
+  b.note('x1',150,142,{t:'shut'});b.note('x2',258,142,{t:'shut'});b.note('x3',326,142,{t:'shut'});b.note('air',240,116,{t:'no air: all three fail shut'});
+  b.text(58,74,'T-501',{a:'middle'});b.num('t',58,95,{i:1});b.num('a',205,216);b.rate('a',205,231,'400 m, rated ');b.num('b',296,216);b.rate('b',296,231,'rated ');b.text(394,213,'Truck bay',{a:'end',c:'lm'});
+  b.raw('fr','<g class="sun" transform="translate(352 52)"><circle r="17"/><path d="M0-24V-33M0 24V33M24 0H33M-24 0H-33M17-17L23-23M17 17L23 23M-17-17L-23-23M-17 17L-23 23"/></g>');
+  b.boom('a',204,172);b.boom('b',292,172);b.spot('A',118,172,118,144);b.spot('B',190,172,190,144);b.spot('C',294,172,294,144);return[0,240]},
+
+col(b){
+  const tr=[0,1,2,3,4,5,6].map(i=>`M52 ${100+i*20}H89M57 ${110+i*20}H95`).join('');
+  b.tall('c',50,70,46,220,{lv:'c',in:`<path class="tr" d="${tr}"/>`});
+  b.pipe('ov','M73 70V46H232V62','c',{g:1});b.shape('c','M184 62H272V92H184Z',[184,62,88,30],{id:'cn',lv:'fl',in:'<path class="tu" d="M184 70H272M184 77H272M184 84H272"/>'});
+  b.pipe('cwi','M314 69H272','w');b.pipe('cwo','M272 85H314','w');b.end(318,85);b.pipe('cd','M232 92V110','c');b.drum('c',196,110,158,48,{id:'dr',lv:'d'});
+  b.pipe('dl','M240 158V173','c');b.pipe('rf','M227 186H188V100H96','x');b.pipe('di','M253 186H303','x');b.pipe('dx','M325 186H394','x');b.end(397,186);
+  b.pipe('rb','M170 236V220H96','c',{g:1});b.pipe('rl','M96 258H150','c');b.shape('c','M150 236H250V266H150Z',[150,236,100,30],{id:'rb',full:1,in:'<path class="tu" d="M150 244H250M150 251H250M150 258H250"/>'});
+  b.pipe('st','M394 251H319','s',{g:1});b.pipe('bo','M297 251H250','s',{g:1});b.pipe('fd','M4 170H13','w');b.pipe('fe','M35 170H50','c',{q:'fd'});b.pipe('bt','M73 290V312H146','c');b.end(150,312);
+  b.valve(24,170,{t:'cv',f:'fv',lb:'FV-601',lx:4,la:'start',ly:194});b.note('fv',4,140,{a:'start',t:'open'});b.text(4,212,['Feed','11 barg','max'],{c:'lm'});b.text(156,317,'Bottoms',{c:'lm'});
+  b.text(104,120,'C-601');b.rate('c',104,134,'rated ',{a:'start'});b.num('c',102,158,{a:'start'});
+  b.text(178,81,'E-601',{a:'end'});b.text(274,56,'Cooling water',{c:'lm'});b.note('cw',275,104,{a:'start',t:'no water'});b.text(275,130,'V-601 reflux drum',{a:'middle',c:'lb in'});
+  b.pump('rf',240,186,{f:'rp',lb:'P-601',tx:'P-601',ly:216});b.note('rp',256,176,{a:'start',t:'tripped'});b.note('pow',256,176,{a:'start',t:'tripped'});b.note('pow',275,104,{a:'start',t:'no water'});
+  b.valve(314,186,{t:'cv',lb:'LV-601',ly:208});b.text(392,208,'Distillate',{a:'end',c:'lm'});
+  b.valve(308,251,{t:'cv',f:'tv',lb:'TV-601',ly:274,fc:'FC'});b.note('tv',312,225,{a:'start',t:'stuck open'});b.note('air',318,225,{a:'start',t:'no air: shut'});b.text(392,244,'Steam',{a:'end',c:'lm'});b.text(392,274,'10 barg',{a:'end',c:'lm'});b.text(200,282,'E-602',{a:'middle'});
+  b.raw('pn','<g class="lk" data-f="tube"><path d="M196 251l5-5l5 6l6-7M214 251l-4 5l7 3l-3 6"/></g>');b.note('tube',200,232,{t:'tube broken'});
+  b.grade(328,30,394);b.fire(94,328,4,1);b.boom('c',73,180);
+  b.spot('A',122,46,122,22);b.spot('B',336,110,336,86);b.spot('C',362,186,362,162);b.spot('D',274,251,274,226);return[-5,336]},
+
+rx(b){
+  b.pipe('n1','M4 76H49','n',{g:1});b.pipe('n2','M71 76H158V122','r',{g:1});b.pipe('vt','M206 122V46H289','r',{g:1});b.pipe('vx','M311 46H394','v',{g:1});b.end(397,46);b.pipe('fd','M4 152H140','m');
+  b.pipe('ci','M4 212H128','j');b.pipe('co','M262 212H394','j');b.end(397,212);
+  b.raw('fi','<path class="vf" data-y="j" d="M128 158H262V214A67 26 0 0 1 128 214Z"/>');b.raw('ln','<path class="ol" d="M140 158H128V212A67 27 0 0 0 262 212V158H250"/>');
+  b.tall('r',140,118,110,112,{lv:'r'});
+  b.raw('sy','<g><path class="sv" d="M182 106V196"/><rect class="sv mo" x="173" y="88" width="18" height="18" rx="2"/><g transform="translate(182 196)"><g class="ag" data-s="fd"><path class="sv" d="M-24 0H24M-24-5V5M24-5V5"/></g></g></g>');
+  b.valve(60,76,{t:'cv',f:'n2',lb:'PCV-701',ly:49});b.note('n2',82,66,{a:'start',t:'stuck open'});b.text(4,98,'Nitrogen, 8 barg',{c:'lm'});b.text(4,144,'Monomer',{c:'lm'});
+  b.valve(300,46,{t:'cv',f:'vent',lb:'PV-701'});b.note('vent',300,18,{t:'shut'});b.text(392,68,'To scrubber',{a:'end',c:'lm'});
+  b.text(274,108,'R-701');b.rate('r',274,122,'rated ',{a:'start'});b.num('r',272,147,{a:'start'});b.raw('tx','<text class="lb" data-t="1" x="274" y="164"></text>');
+  b.text(4,232,['Cooling water','shutoff 5.5 barg'],{c:'lm'});b.text(392,234,'jacket rated 8',{a:'end',c:'lm'});
+  b.raw('sy',`<g class="tap" data-f="leak" role="button" tabindex="0" aria-pressed="false" aria-label="Jacket wall, tap to make it leak"><rect class="hit" x="120" y="180" width="40" height="44"/></g><g class="tap" data-f="cw" role="button" tabindex="0" aria-pressed="false" aria-label="Cooling water, tap to stop it"><rect class="hit" x="30" y="190" width="60" height="44"/></g>`);
+  b.raw('pn','<g class="lk" data-f="leak"><path d="M132 196h14l-5-4M146 196l-5 4"/></g>');b.note('leak',118,188,{a:'end',t:'leaking'});b.note('cw',60,204,{t:'no water'});b.note('pow',60,204,{t:'no water'});b.note('pow',182,84,{t:'off'});b.note('cat',74,170,{t:'2 × catalyst'});
+  b.grade(264,112,394);b.fire(164,264,4,.8);b.boom('r',195,168);
+  b.spot('A',232,122,232,94);b.spot('B',352,46,352,22);b.spot('C',340,212,340,186);b.spot('D',18,76,18,46);return[0,272]}
+};
+
+/* ---------- small reference drawings: where PSVs usually go ---------- */
+let minis=0;
+function mini(draw){const id='m'+minis++,{b,L}=kit({id,spots:{}});draw(b);return`<svg viewBox="0 0 160 96" aria-hidden="true">${['hl','fi','ln','sy','tx','sp'].map(g=>`<g>${L[g].join('')}</g>`).join('').replace(/data-y="1"/g,'data-y="1" data-z="1"')}</svg>`}
+const PLACES=[
+[b=>{b.pipe('a','M44 48V12H150','1');b.end(154,12);b.drum('1',20,48,120,42);b.raw('ln','<path class="pad" d="M31 56H57V62H31Z"/>');b.raw('fi','<path class="lq" d="M22 74H138V88H22Z"/><path class="sf" d="M21 74H139"/>');b.psv(106,48,106,34)},'Top of a vessel','In the vapour space. If a mist pad could plug, keep the PSV on the vessel side of it.'],
+[b=>{b.pipe('a','M34 54V38H150','1');b.end(154,38);b.tall('1',18,50,32,60,{in:'<path class="tr" d="M20 66H42M26 74H48M20 82H42M26 90H48"/>'});b.psv(92,38,92,22)},'Column overhead line','At the top of the column, before the condenser. A flooded condenser can cut off a PSV placed further on.'],
+[b=>{b.pipe('s','M4 68H18');b.pipe('a','M44 68H106','1');b.pipe('c','M128 68H150');b.end(154,68);b.pump('x',31,68,{t:'p'});b.valve(117,68);b.psv(76,68,76,44)},'After a plunger or gear pump','Before the first valve that can shut. Do the same after every stage of a reciprocating compressor.'],
+[b=>{b.pipe('s','M4 66H47');b.pipe('a','M69 66H150','1');b.end(154,66);b.valve(58,66,{t:'cv'});b.text(24,88,'strong',{a:'middle',c:'lm'});b.text(112,88,'weak',{a:'middle',c:'lm'});b.psv(106,66,106,42)},'After a let-down valve','On the weak side, wherever the upstream pressure can beat the downstream rating.'],
+[b=>{b.pipe('s','M4 70H11','1');b.pipe('a','M22 70H40M92 70H124','1');b.pipe('c','M146 70H150');b.end(155,70);b.shape('1','M40 56H92V84H40Z',[40,56,52,28],{in:'<path class="tu" d="M40 63H92M40 70H92M40 77H92"/>'});b.valve(21,70);b.valve(135,70);b.psv(106,70,106,46)},'Weak side of an exchanger','Between its own block valves. It covers a broken tube and water trapped against hot tubes.'],
+[b=>{b.pipe('s','M4 70H13');b.pipe('a','M35 70H125','1');b.pipe('c','M147 70H150');b.end(155,70);b.valve(24,70);b.valve(136,70);b.raw('ln','<g class="sun" transform="translate(134 24) scale(.62)"><circle r="17"/><path d="M0-24V-33M0 24V33M24 0H33M-24 0H-33M17-17L23-23M17 17L23 23M-17-17L-23-23M-17 17L-23 23"/></g>');b.psv(72,70,72,46)},'Every liquid line that can be trapped','One for each section between two valves, if the sun, tracing or hot equipment can warm it.'],
+[b=>{b.tall('1',44,44,62,50);b.raw('fi','<path class="lq" d="M45 72H105V84A30 11 0 0 1 45 84Z"/><path class="sf" d="M44 72H106"/>');b.raw('sy','<path class="sv" d="M66 36V80M52 80H80M52 76V84M80 76V84"/><rect class="sv" x="58" y="20" width="16" height="16" rx="2"/>');b.psv(94,48,94,28)},'Head of a reactor','On its own nozzle in the vapour space, never downstream of the vent valve.'],
+[b=>{b.pipe('s','M14 78V22H50M94 22H148V78');b.pipe('a','M39 78H46M88 78H113','1');b.pipe('t','M14 78H17M135 78H148');b.shape('2','M50 12H94V32H50Z',[50,12,44,20],{in:'<path class="tu" d="M50 19H94M50 26H94"/>'});b.shape('1','M46 68H88V88H46Z',[46,68,42,20],{in:'<path class="tu" d="M46 75H88M46 82H88"/>'});b.raw('sy','<g class="shutv">');b.valve(28,78);b.valve(124,78);b.raw('sy','</g>');b.psv(101,78,101,56)},'Every spare that can be valved off','The PSV on the running unit does nothing for the one that is shut in.']];
+</script>
+<script id="app">
+{
+const $=i=>document.getElementById(i),KEY='psv-scenarios-v1',still=matchMedia('(prefers-reduced-motion:reduce)');
+/* ---------- what is remembered between visits ---------- */
+let S={pl:'drum',tab:'break',sys:{},ans:{},psv:{},done:{},open:{},own:null};
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const load=d=>{if(!d||typeof d!=='object')return;for(const g of['sys','ans','psv','done','open'])if(d[g]&&typeof d[g]==='object')S[g]=d[g];if(d.own)S.own=d.own;if(PLANTS.some(k=>k.id===d.pl))S.pl=d.pl;if(['break','place','judge','list'].includes(d.tab))S.tab=d.tab};
+/* ---------- live plant ---------- */
+let K,F={},s,rate={},hist=[],runId='',note='',R=null,last=0,acc=0,said='',tested=null;
+const need=k=>Object.keys(k.sys).filter(y=>k.sys[y].need),lists=k=>Object.keys(k.causes),right=k=>Object.keys(k.spots).filter(x=>k.spots[x].v==='yes');
+const P=()=>({...K.p,...(S.tab==='list'?rate:{})}),mine=()=>S.psv[K.id]||[],live=()=>S.tab==='judge'?[]:S.tab==='list'?right(K):mine();
+const cur=()=>{const l=lists(K);return l.includes(S.sys[K.id])?S.sys[K.id]:l[0]};
+const low=t=>/^[A-Z]{1,3}-/.test(t)?t:t[0].toLowerCase()+t.slice(1),cap=t=>t[0].toUpperCase()+t.slice(1),show=x=>x>=19.95?String(Math.round(x)):x.toFixed(1);
+const restart=()=>{s=begin(K,P());hist=[];acc=0};
+const clear=()=>{F={};runId='';note=''};
+/* which system each pipe belongs to right now: valves split and join them */
+const ZONE={
+ drum:(i,f)=>i==='tail'&&f.hv?'':null,pumps:(i,f)=>i==='cn'&&f.hvc||i==='pn'&&f.hvp?'h':null,sep:(i,f)=>i==='gx'&&(f.hvg||f.air)?'':null,
+ cool:(i,f)=>i==='cs'&&!f.cs||i==='cr'&&!f.cr?'s':null,
+ lpg(i,f){const v1=!(f.x1||f.air),v2=!(f.x2||f.air),v3=!(f.x3||f.air),a=v1?'t':'a',b=v2?a:'b';return i[0]==='a'?a:i==='b1'?b:i==='b2'?(v3?b:''):null}};
+const HUE=k=>{const m={};let i=1;for(const y in k.sys)if(k.sys[y].need)m[y]=i++;i=3;for(const y in k.sys)if(!k.sys[y].need)m[y]=i++;return m};
+
+/* ---------- drawing refs, made once per plant ---------- */
+function mount(){$('sheet').innerHTML=sheet(K);const v=$('sv'),q=a=>[...v.querySelectorAll(a)];
+  R={v,hue:HUE(K),num:q('[data-n]'),rt:q('[data-r]'),hl:q('.hl'),vf:q('.vf'),ol:q('[data-o]'),lq:q('.lg[data-l]'),fl:q('.fl'),tap:q('.tap'),rp:q('.rp,.lk'),fire:q('[data-fire]'),sp:q('.spot'),boom:q('.boom'),im:q('.im,.ag'),inn:q('.in'),tp:v.querySelector('[data-t]'),off:{},ang:{}};
+  fit()}
+function fit(){const v=$('sv');if(!v)return;const w=v.getBoundingClientRect().height/v.viewBox.baseVal.height||1,px=v.clientWidth<480?13:v.clientWidth<640?14:15.5;v.style.setProperty('--f',(px/w).toFixed(2));v.style.setProperty('--lw',((w<1.15?3.4:4.4)/w).toFixed(2));v.style.setProperty('--ow',((w<1.15?1.9:2.5)/w).toFixed(2))}
+const set=(e,a,x)=>{if(e['_'+a]!==x){e['_'+a]=x;e.setAttribute(a,x)}},cls=(e,c,on)=>{if(e['$'+c]!==on){e['$'+c]=on;e.classList.toggle(c,on)}};
+function paint(dt){const p=P(),psv=live(),/* above the rating is fine while a PSV is open and keeps it under the limit */
+    over=y=>K.sys[y]&&!s.dead[y]&&s.P[y]>K.sys[y].r(p)*1.004&&!(s.v[y]&&s.v[y].lift>.0008&&s.P[y]<=limit(K,y,p,F)*1.01);
+  const z=(e,y)=>set(e,'data-z',y&&over(y)?9:R.hue[y]||0),zone=ZONE[K.id];
+  for(const e of R.hl){const y=zone?zone(e.dataset.p,F,s):null;z(e,y===null?e.dataset.y:y)}
+  for(const e of R.vf)z(e,e.dataset.y);
+  for(const e of R.inn)z(e,e.dataset.n||e.dataset.r||'c');
+  for(const e of R.ol)cls(e,'hot',over(e.dataset.o)||!!s.dead[e.dataset.o]);
+  for(const e of R.num){const y=e.dataset.n,t=s.dead[y]?'failed':show(Math.max(0,s.P[y]))+' barg';if(e._t!==t)e.textContent=e._t=t;cls(e,'hot',over(y)||!!s.dead[y])}
+  for(const e of R.rt){const t=e.dataset.pre+fmt(K.sys[e.dataset.r].r(p));if(e._t!==t)e.textContent=e._t=t}
+  if(R.tp){const t=Math.round(s.T)+' °C';if(R.tp._t!==t)R.tp.textContent=R.tp._t=t}
+  for(const e of R.lq){const b=e._b||(e._b=e.dataset.b.split(',').map(Number)),l=e.dataset.l==='fl'?s.fl:s.L[e.dataset.l],h=b[3]*(1-cl(l,0,1));set(e,'transform',`translate(0 ${h.toFixed(1)})`)}
+  for(const e of R.fl){const q=s.q[e.dataset.q]||0,on=Math.abs(q)>.03;if(e._on!==on){e._on=on;e.style.visibility=on?'visible':'hidden'}if(on&&!still.matches){e._d=((e._d||0)-cl(q,-2.6,2.6)*26*dt)%130;e.style.strokeDashoffset=e._d.toFixed(1)}}
+  for(const e of R.im){const q=Math.abs(s.q[e.dataset.s]||0);if(q>.03&&!still.matches){const a=e._a=((e._a||0)+dt*300*cl(q,.3,1.6))%360;e.setAttribute('transform',e.classList.contains('ag')?`scale(${Math.cos(a/57.3).toFixed(2)} 1)`:e.parentNode.querySelector('.im path').getAttribute('d')[1]==='-'?`translate(${(2.6*Math.sin(a/20)).toFixed(1)} 0)`:`rotate(${a.toFixed(0)})`)}}
+  for(const e of R.tap){const f=e.dataset.f,on=!!F[f];cls(e,'bad',on);cls(e,'shut',on&&K.faults[f].note==='shut');set(e,'aria-pressed',on)}
+  for(const e of R.rp)cls(e,'on',!!F[e.dataset.f]);for(const e of R.fire)cls(e,'on',!!F[e.dataset.fire]);
+  for(const e of R.sp){const id=e.dataset.spot,on=psv.includes(id),y=on&&K.spots[id].at(F,s);cls(e,'on',on);cls(e,'lift',!!(on&&s.v[y]&&s.v[y].lift>.0008));set(e,'aria-pressed',on);set(e,'tabindex',S.tab==='place'?0:-1)}
+  for(const e of R.boom)cls(e,'on',!!s.dead[e.dataset.boom]);
+  cls(R.v,'place',S.tab==='place');cls(R.v,'judge',S.tab==='judge');say(p,psv)}
+
+/* ---------- one line that says what is happening ---------- */
+function independent(){const a=Object.keys(F).filter(f=>F[f]);let n=0;const g=new Set;for(const f of a){if((K.hid||[]).includes(f))continue;if(F.fire&&f!=='fire'&&(K.fit.includes(f)||f==='air'||f==='pow'))continue;const o=(K.one||[]).includes(f)?'one':f;if(!g.has(o)){g.add(o);n++}}return n}
+let quiet=0;
+function say(p,psv){if(performance.now()<quiet)return;let st='ok',t='Everything is inside its rating.',top=0;
+  let who='';
+  for(const y in K.sys){const o=K.sys[y],r=o.r(p),q=s.P[y],was=top;if(!lists(K).includes(y)&&!o.need)continue;const near=psv.filter(x=>K.spots[x].at(F,s)===y),open=s.v[y]&&s.v[y].lift>.0008;
+    if(s.dead[y]){if(top<4){top=4;st='fail';t=`${cap(o.t)} has failed. It went past ${fmt(2*r)} barg with a rating of ${fmt(r)}.`}}
+    else if(open&&near.length){if(q>limit(K,y,p,F)*1.01){if(top<3){top=3;st='over';t=`The PSV at ${near.join(' and ')} is open but cannot keep up. ${cap(o.t)} is at ${show(q)} barg, rated for ${fmt(r)}.`}}else if(top<2){top=2;st='held';t=`The PSV at ${near.join(' and ')} is open and holds ${o.t} at ${show(q)} barg.`}}
+    else if(q>r*1.004&&top<3){top=3;st='over';const lost=psv.filter(x=>K.spots[x].for===y&&K.spots[x].at(F,s)!==y);t=`${cap(o.t)} is at ${show(q)} barg, rated for ${fmt(r)}. ${lost.length?`The PSV at ${lost.join(' and ')} cannot feel it.`:'Nothing is relieving it.'}`}
+    if(top!==was)who=y}
+  /* while judging one system, always report on that one too */
+  if(top&&S.tab==='judge'&&who!==cur()){const y=cur();t+=` ${cap(K.sys[y].t)} itself is at ${show(s.P[y])} barg, rated for ${fmt(K.sys[y].r(p))}.`}
+  if(!top){if(K.id==='drum'&&F.chk&&F.pow&&s.P.d>.4)t='V-101 is draining back into T-100, an atmospheric tank.';else if(Object.values(F).some(Boolean)){const y=cur(),q=s.P[y];t=`${cap(K.sys[y].t)} is at ${show(q)} barg, rated for ${fmt(K.sys[y].r(p))}. No relief needed so far.`}}
+  if(!top&&runId&&!Object.keys(F).length)t='There is nothing to break for this one. Read it off the drawing instead.';
+  if(independent()>1)t+=' Two unrelated failures at once is double jeopardy, which is not a design case.';
+  t=nb(t);const e=$('stat');if(said!==st+t){said=st+t;if(e.dataset.s!==st)$('live').textContent=t;e.dataset.s=st;e.textContent=t}}
+
+/* ---------- pressure trend, as a share of each rating ---------- */
+function trend(){const v=$('tr'),w=v.clientWidth,h=v.clientHeight;if(!w)return;const p=P(),ys=[...new Set(lists(K).concat(need(K)))],up=F.fire?1.21:1.1,W=w-54,X=t=>4+(t-Math.max(0,s.t-18))/18*(W-8),Y=q=>h-10-cl(q,0,2.12)/2.12*(h-22);
+  let o=`<line x1="4" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-width="1.5"/><line x1="4" x2="${W}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--pen)" stroke-width="2" stroke-dasharray="7 5"/><line x1="4" x2="${W}" y1="${Y(up)}" y2="${Y(up)}" stroke="var(--pen)" stroke-width="1"/><text x="${W+6}" y="${Y(1)+11}">100 %</text><text x="${W+6}" y="${Y(up)-1}">${F.fire?121:110} %</text>`;
+  const lab=[];ys.forEach((y,i)=>{const r=K.sys[y].r(p);let d='';for(const q of hist)if(q.t>=s.t-18)d+=(d?'L':'M')+X(q.t).toFixed(1)+' '+Y(q[y]/r).toFixed(1);if(d)o+=`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="${i?1.8:2.8}"${i?' stroke-dasharray="4 3"':''} stroke-linejoin="round"/>`;lab.push([Y(s.P[y]/r),cap(K.sys[y].t.replace(/^the /,'')),X(s.t)])});
+  /* name each line next to its end, kept clear of the other one */
+  lab.sort((a,b)=>a[0]-b[0]);if(lab[1]&&lab[1][0]-lab[0][0]<17){const m=(lab[0][0]+lab[1][0])/2;lab[0][0]=m-9;lab[1][0]=m+9}
+  for(const l of lab){const n=l[1].length*7,rt=l[2]+n+12<W;o+=`<text class="b" x="${rt?l[2]+8:W-6}" y="${cl(l[0]+(rt?5:-8),13,h-3)}" text-anchor="${rt?'start':'end'}">${l[1]}</text>`}
+  v.innerHTML=o}
+let tw=0;
+/* nothing moves while the drawing is scrolled away */
+let inView=true;
+function frame(t){const dt=cl((t-last)/1000,0,.05);last=t;if(s&&inView){acc+=dt;const p=P(),psv=live();while(acc>=1/240){tick(K,s,F,p,psv,1/240);acc-=1/240}
+  const n=hist.length;if(!n||s.t-hist[n-1].t>.08){const q={t:s.t};for(const y in K.sys)q[y]=s.P[y];hist.push(q);if(hist.length>400)hist.splice(0,120)}
+  paint(dt);if(t-tw>90){tw=t;trend()}}requestAnimationFrame(frame)}
+
+/* ---------- breaking things ---------- */
+function toggle(f){if(!K.faults[f])return;if(runId){clear();restart()}F[f]=!F[f];if(!F[f])delete F[f];else if(Object.keys(s.dead).length){const g={...F};restart();F=g}note=F[f]?f:Object.keys(F).pop()||'';mark();after()}
+function run(c){clear();restart();runId=c.id;for(const f in c.f)if(c.f[f])F[f]=true;mark();after()}
+function repair(){clear();restart();mark();after()}
+function after(){for(const b of document.querySelectorAll('#panel [data-fault]'))b.setAttribute('aria-pressed',!!F[b.dataset.fault]);const i=$('ins');if(i)i.innerHTML=ins()}
+const mark=()=>{for(const e of document.querySelectorAll('#panel [data-c]'))e.classList.toggle('run',e.dataset.c===runId)};
+const ins=()=>note&&K.faults[note]?`<b>${K.faults[note].b}</b>${K.faults[note].say}`:'<b>Watch the pressure, not the valve</b>Break one thing at a time. See whether the pressure stops by itself, and at what number.';
+
+/* ---------- progress ---------- */
+const total=k=>1+lists(k).reduce((n,y)=>n+k.causes[y].length,0),got=k=>(S.done[k.id]?1:0)+Object.keys(S.ans[k.id]||{}).length;
+function nav(){$('pl').innerHTML=PLANTS.map(k=>{const g=got(k),n=total(k);return`<button data-pl="${k.id}" aria-pressed="${k===K}"><b>${k.n}</b><small>${g?(g>=n?'Finished':`${g} of ${n} done`):k.lesson}</small></button>`}).join('')}
+const TABS=[['break','Break it'],['place','Place PSVs'],['judge','Judge causes'],['list','Case list']];
+function tabs(){$('tabs').innerHTML=TABS.map(t=>`<button role="tab" id="t-${t[0]}" data-tab="${t[0]}" aria-selected="${S.tab===t[0]}" aria-controls="panel">${t[1]}</button>`).join('')}
+function pick(id){K=PLANTS.find(k=>k.id===id)||PLANTS[0];S.pl=K.id;rate={};tested=null;clear();mount();restart();nav();tabs();panel();keep();const b=$('pl').querySelector('[aria-pressed=true]');if(b)$('pl').scrollLeft=b.offsetLeft-$('pl').offsetLeft-20}
+function go(t,top){const was=S.tab;S.tab=t;rate={};tested=null;if(was!==t){clear();restart()}tabs();panel();keep();if(top)view()}
+/* on a phone the drawing stays on top, so bring the panel up to just under it */
+function view(){const a=$('tabs').getBoundingClientRect().top,k=document.querySelector('.stick'),h=getComputedStyle(k).position==='sticky'&&innerWidth<960?k.offsetHeight:0;if(innerWidth<960)scrollBy({top:a-h-10,behavior:still.matches?'auto':'smooth'});else if(a<0)scrollBy({top:a-20})}
+
+/* ---------- the four steps ---------- */
+const seg=()=>lists(K).length>1?`<div class="seg" role="group" aria-label="System">${lists(K).map(y=>`<button data-sys="${y}" aria-pressed="${y===cur()}">${cap(K.sys[y].t.replace(/^the /,''))}</button>`).join('')}</div>`:'';
+const num=t=>{const m=/(\d+(?:\.\d+)?)\sbarg/.exec(t);return m?+m[1]:null};
+function pushes(){return`<ul class="psh">${Object.keys(K.sys).map(y=>{const o=K.sys[y],r=o.r(K.p),q=num(o.push),lim=/no limit|fire|no cooling/i.test(o.push),top=Math.max(r,q||0,lim?r*1.6:0)*1.12,x=o.need;return`<li class="${x?'x':''}"><b>${o.n}</b><b class="n">rated ${fmt(r)}</b><i style="--r:${r/top*100}"><u style="width:${(lim?top:q||r*.5)/top*100}%"></u></i><span>${o.push}</span></li>`}).join('')}</ul>`}
+const VIEW={
+break(){return`<h2>${K.n}</h2><p>${K.intro}</p><div class="chips" role="group" aria-label="Things to break">${Object.keys(K.faults).map(f=>`<button data-fault="${f}" aria-pressed="${!!F[f]}">${K.faults[f].b}</button>`).join('')}</div><p class="ins" id="ins">${ins()}</p><div id="slot"></div><p class="mu">You can also tap valves and pumps on the drawing.</p><div class="row"><button class="go" data-tab="place">Next, place the PSVs</button><button data-fix>Repair everything</button></div>`},
+place(){const m=mine();return`<h2>Where does a PSV belong?</h2><ol class="how"><li>Trace one system: start at the vessel and follow each line to the first valve that can shut.</li><li>Find the strongest push into it. Heat counts as a push with no limit.</li><li>If the push beats the weakest rating, the PSV goes inside that system, with no valve in between.</li></ol>
+<details id="hint"><summary>Compare push with rating</summary><div>${pushes()}<p class="mu">Each bar is the push. The tick is the rating.</p></div></details>
+<div class="flags" role="group" aria-label="PSV positions">${Object.keys(K.spots).map(x=>`<button data-put="${x}" aria-pressed="${m.includes(x)}"><b>${x}</b><span>${K.spots[x].n}</span></button>`).join('')}</div>
+<div class="row"><button class="go" id="test"${m.length?'':' disabled'}>Test my PSVs</button><button data-none${m.length?'':' disabled'}>Take them off</button></div><div id="res">${tested||''}</div>`},
+judge(){const y=cur(),a=S.ans[K.id]||{},l=K.causes[y],o=K.sys[y],d=l.filter(c=>c.id in a),ok=d.filter(c=>!!a[c.id]===!!c.base).length,all=lists(K).every(q=>K.causes[q].every(c=>c.id in a));
+  return`<h2>Which causes apply?</h2>${seg()}<p>Ask two things. Can it happen on this drawing? If it does, can it push ${o.t} past ${fmt(o.r(K.p))} barg? The PSVs are off the drawing here, so you see how far each cause would go.</p>
+<ul class="cs">${l.map(c=>card(y,c,a)).join('')}</ul><p id="sc"><b>${d.length} of ${l.length} judged${d.length?`, ${ok} right`:''}.</b></p><div class="row"><button class="${all?'go':''}" data-tab="list">See the case list</button>${d.length?'<button data-again>Clear my answers</button>':''}</div>`},
+list(){const y=cur(),a=S.ans[K.id]||{},l=K.causes[y],d=l.filter(c=>c.id in a).length;
+  if(d<l.length&&!S.open[K.id])return`<h2>Case list for ${K.sys[y].t}</h2>${seg()}<p>You have judged ${d} of ${l.length} causes. Judge the rest first and this list fills itself in, with the reasons and what to size for.</p><div class="row"><button class="go" data-tab="judge">Back to judging</button><button data-open>Show it anyway</button></div>`;
+  const q=K.sl[y];return`<h2>Case list for ${K.sys[y].t}</h2>${seg()}<div class="sl"><label for="rt"><span>What if you change the rating?</span><output id="ro" for="rt"></output></label><input type="range" id="rt" min="${q[0]}" max="${q[1]}" step="${q[2]}" value="${rate[y]??K.p[y]}"><p id="ri"></p></div><div id="ls"></div>`}};
+const card=(y,c,a)=>{const has=c.id in a,ok=!!a[c.id]===!!c.base;let r='';
+  if(has){const j=judge(K,y,c,K.p),o=K.sys[y];r=`<p><span class="${ok?'right':'wrong'}">${ok?'Right.':'Not quite.'} It ${c.base?'applies':'does not apply'}.</span> ${c.why}</p>${c.base?`<p class="mu">${j.free?'Without relief there is nothing to stop the pressure.':nb(`Without relief it reaches about ${fmt(j.max)} barg, against a rating of ${fmt(o.r(K.p))}.`)}</p>`:''}`}
+  return`<li data-c="${c.id}" class="${runId===c.id?'run':''}"><h3>${c.n}<small>${c.c}</small></h3><div class="row"><button data-run="${c.id}">Run it</button><button data-a="1" aria-pressed="${has&&!!a[c.id]}"${has?' disabled':''}>Applies</button><button data-a="0" aria-pressed="${has&&!a[c.id]}"${has?' disabled':''}>Does not</button></div>${r}</li>`};
+/* the chart sits under the drawing on a wide screen and next to the buttons on a phone */
+function dock(){const p=$('plot'),t=innerWidth<960&&$('slot')||$('home');if(p.parentNode!==t)t.append(p)}
+function panel(){$('home').append($('plot'));$('panel').innerHTML=VIEW[S.tab]();dock();$('panel').setAttribute('aria-labelledby','t-'+S.tab);if(S.tab==='list'&&$('rt'))cases()}
+
+/* case list, worked out again whenever the rating moves */
+function cases(){const y=cur(),p=P(),o=K.sys[y],R0=o.r(K.p),r=o.r(p),v=K.causes[y].map(c=>[c,verdict(K,y,c,p)]),yes=v.filter(x=>x[1].yes),no=v.filter(x=>!x[1].yes);
+  $('ro').textContent=fmt(r)+' barg';const gone=v.filter(([c,j])=>c.base&&!j.yes),came=v.filter(([c,j])=>!c.base&&j.yes),q=t=>t.map(([c])=>c.c.toLowerCase()).filter((x,i,a)=>a.indexOf(x)===i).join(', ');
+  const free=yes.filter(([c,j])=>j.free),why='because that push has no upper limit';
+  $('ri').textContent=nb(r===R0?`The drawing says ${fmt(R0)} barg. Slide it and watch which cases come and go.`:came.length?`A weaker ${o.w} adds: ${q(came)}.`:gone.length?`A stronger ${o.w} removes: ${q(gone)}.${free.length?` It cannot remove ${q(free)}, ${why}.`:yes.length?'':' Nothing is left to relieve.'}`:!yes.length?'Still nothing to relieve.':r<R0?'Nothing changes yet.':free.length===yes.length?`No rating removes ${q(free)}, ${why}.`:'Stronger, but not strong enough to remove a case yet.');
+  const line=([c,j])=>`<li data-c="${c.id}" class="${j.yes?'':'no'}${runId===c.id?' run':''}"><h3>${c.n}<small>${c.c}${j.yes?j.free?', no upper limit':`, reaches about ${fmt(j.max)} barg`:''}</small></h3><p>${j.yes&&c.size?`<b>Size for:</b> ${c.size}.`:j.why}</p><button data-run="${c.id}" aria-label="Run: ${c.n}">Run</button></li>`;
+  $('ls').innerHTML=`<div class="lh"><b>${yes.length} to size for</b><span class="mu">Set pressure ${fmt(r)} barg</span></div><ul class="ls">${yes.map(line).join('')||'<li><p>No cause can push this system past its rating. Many codes still ask for a relief device on every pressure vessel, so check yours.</p></li>'}</ul><div class="lh"><b>${no.length} ruled out, with a reason</b></div><ul class="ls">${no.map(line).join('')}</ul>${K.tail?`<p class="mu">${K.tail}</p>`:''}<div class="row" style="margin-top:14px"><button id="cp">Copy case list</button>${nextPl()?`<button class="go" data-pl="${nextPl().id}">Next: ${nextPl().n==='LPG loading line'?nextPl().n:low(nextPl().n)}</button>`:'<button class="go" data-own>Now check your own vessel</button>'}</div>`}
+const nextPl=()=>PLANTS[PLANTS.indexOf(K)+1];
+
+/* ---------- testing a PSV layout ---------- */
+function test(){const m=mine(),p=K.p,L=layout(K,p,m),held=L.every(l=>!l.bad.length),extra=m.filter(x=>K.spots[x].v==='no'),odd=m.filter(x=>['cut','poor'].includes(K.spots[x].v)),win=held&&!extra.length&&!odd.length;
+  const head=win?'That is the right layout.':held?`Everything holds, but ${extra.length+odd.length===1?'one PSV is':'some PSVs are'} not needed.`:'Not protected yet.';
+  const sysl=L.map(l=>`<li class="mk${l.bad.length?' no':''}"><b>${cap(K.sys[l.y].t)} ${l.bad.length?'goes over its limit':'holds in every case'}</b>${l.bad.length?`Not covered: ${l.bad.map(c=>low(c.n)).join('; ')}.`:`Tested against ${l.n} ${l.n===1?'cause':'causes'}.`}</li>`).join('');
+  const word={yes:'right place',no:'not needed',cut:'cannot do the job',poor:'poor place'},line=x=>`<li class="mk id" data-i="${x}"><b>${K.spots[x].n}: ${word[K.spots[x].v]}</b>${K.spots[x].why}</li>`;
+  const ids=win||S.open[K.id+'-p']?Object.keys(K.spots):m;
+  if(win){S.done[K.id]=true;keep();nav()}
+  tested=`<ul class="res"><li style="padding:0"><h3>${head}</h3></li>${sysl}${ids.map(line).join('')}</ul><div class="row" style="margin-top:14px">${win?'<button class="go" data-tab="judge">Next, judge the causes</button>':`<button data-show>Show the answer</button>`}</div>`;
+  $('res').innerHTML=tested;const y=(L.find(l=>l.bad.length)||L[0]).y,bad=(L.find(l=>l.bad.length)||{bad:[]}).bad[0],c=bad||casesOf(K,y).find(c=>c.base);run(c);keep()}
+const put=x=>{const m=mine().slice(),i=m.indexOf(x);i<0?m.push(x):m.splice(i,1);S.psv[K.id]=m.sort();tested=null;clear();restart();const o=$('hint')&&$('hint').open;panel();if(o)$('hint').open=true;keep()};
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const t=e.target.closest('button,.tap,.spot');if(!t)return;const d=t.dataset;
+  if(d.pl){const k=PLANTS.find(k=>k.id===d.pl),fresh=!got(k);if(fresh&&!t.closest('#panel'))S.tab='break';pick(d.pl);if(t.closest('#panel'))go('break',true)}
+  else if(d.tab){go(d.tab,!!t.closest('#panel'));if(!t.closest('#panel'))$('t-'+d.tab).focus()}
+  else if(d.fault)toggle(d.fault);else if('fix'in d)repair();
+  else if(d.f&&t.classList.contains('tap')){if(S.tab!=='break'&&S.tab!=='judge')return tapHint();toggle(d.f)}
+  else if(d.spot){if(S.tab==='place'){put(d.spot);const b=$('panel').querySelector(`[data-put=${d.spot}]`);if(b&&e.detail===0)b.focus()}}
+  else if(d.put){put(d.put);const b=$('panel').querySelector(`[data-put=${d.put}]`);if(b)b.focus()}
+  else if('none'in d){S.psv[K.id]=[];tested=null;clear();restart();panel();keep()}
+  else if(t.id==='test')test();
+  else if('show'in d){S.psv[K.id]=right(K);S.open[K.id+'-p']=true;panel();test()}
+  else if(d.sys){S.sys[K.id]=d.sys;clear();restart();rate={};panel();keep();$('panel').querySelector(`[data-sys=${d.sys}]`).focus()}
+  else if(d.run){run(K.causes[cur()].find(c=>c.id===d.run))}
+  else if(d.a){const li=t.closest('[data-c]'),c=K.causes[cur()].find(c=>c.id===li.dataset.c),a=S.ans[K.id]||(S.ans[K.id]={});a[c.id]=+d.a;keep();if(runId!==c.id)run(c);li.outerHTML=card(cur(),c,a);const n=$('panel').querySelector(`[data-c=${c.id}] [data-run]`);if(n)n.focus({preventScroll:true});score();nav()}
+  else if('again'in d){for(const c of K.causes[cur()])delete(S.ans[K.id]||{})[c.id];clear();restart();panel();nav();keep()}
+  else if('open'in d){S.open[K.id]=true;panel();keep()}
+  else if('own'in d)$('own').scrollIntoView({behavior:still.matches?'auto':'smooth'});
+  else if(t.id==='cp')copy(t,listText());else if(t.id==='oc')copy(t,ownText());else if(t.id==='ox'){S.own=null;form();keep()}});
+document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.closest&&t.closest('.tap,.spot')){e.preventDefault();t.closest('.tap,.spot').dispatchEvent(new MouseEvent('click',{bubbles:true}))}
+  if(t.getAttribute&&t.getAttribute('role')==='tab'&&/^Arrow(Left|Right)$/.test(e.key)){const i=TABS.findIndex(x=>x[0]===S.tab),n=TABS[(i+(e.key==='ArrowRight'?1:3))%4][0];go(n);$('t-'+n).focus()}});
+document.addEventListener('input',e=>{if(e.target.id==='rt'){rate={[cur()]:+e.target.value};if(runId){const c=K.causes[cur()].find(c=>c.id===runId);run(c)}else restart();cases()}});
+function tapHint(){note='';$('stat').textContent=S.tab==='place'?'Tap the lettered circles to place a PSV. To break valves and pumps, go to Break it.':'Use the Run buttons here. To break valves and pumps yourself, go to Break it.';$('stat').dataset.s='ok';said='hint';quiet=performance.now()+3500}
+function score(){const a=S.ans[K.id]||{},l=K.causes[cur()],d=l.filter(c=>c.id in a),ok=d.filter(c=>!!a[c.id]===!!c.base).length;$('sc').innerHTML=`<b>${d.length} of ${l.length} judged, ${ok} right.</b>`;if(!$('panel').querySelector('[data-again]'))$('sc').nextElementSibling.insertAdjacentHTML('beforeend','<button data-again>Clear my answers</button>');const all=lists(K).every(q=>K.causes[q].every(c=>c.id in a)),b=$('panel').querySelector('[data-tab=list]');if(b)b.className=all?'go':''}
+async function copy(b,t){const w=b.textContent;try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){b.textContent='Copy was blocked'}setTimeout(()=>{b.textContent=w},1700)}
+const listText=()=>{const y=cur(),p=P(),r=K.sys[y].r(p);return[`Relief case list: ${K.sys[y].n}. Rated ${fmt(r)} barg. Sample plant.`,'Cause\tType\tApplies\tPressure without relief\tSize for, or reason ruled out'].concat(K.causes[y].map(c=>{const j=verdict(K,y,c,p);return[c.n,c.c,j.yes?'Yes':'No',j.free?'No upper limit':fmt(j.max)+' barg',j.yes&&c.size?c.size:j.why].join('\t')})).join('\n')};
+
+/* ---------- check your own vessel ---------- */
+const OWN0={m:10,c:'lv',o:'v',fl:1,z:2,cp:1,cpv:16,pd:0,gv:0,gvv:40,lv:1,lvv:60,tx:0,txv:85,bk:0,bkv:20,ut:1,utv:7,hs:0,cl:0,rb:0,rx:0};
+const PUSH=[['cp','Centrifugal pump: shutoff head plus highest suction pressure'],['pd','Plunger, gear or other positive displacement pump, or a reciprocating compressor'],['gv','Gas through a control valve or regulator: highest upstream pressure'],['lv','Liquid from a higher-pressure vessel through a level valve: pressure of that vessel'],['tx','Exchanger with a stronger side: design pressure of that side'],['bk','A downstream system that could flow back: its pressure'],['ut','Nitrogen, steam-out or other utility connection: header pressure']];
+const HEATS=[['hs','It can be shut in and then warmed by the sun, tracing or a hot side'],['cl','A condenser, cooler or reflux keeps its pressure down'],['rb','Steam, hot oil or a fired heater boils it'],['rx','A reaction inside gives off heat or gas']];
+const ov=()=>S.own||(S.own={...OWN0});
+function form(){const v=ov(),ck=(k,t,n)=>`<div class="fr"><label class="q"><input type="checkbox" id="o-${k}" data-k="${k}"${v[k]?' checked':''}><span>${t}</span></label>${n?`<span class="nu"><input type="number" inputmode="decimal" step="any" min="0" id="o-${k}v" data-k="${k}v" value="${v[k+'v']}" aria-label="${t}, in barg"${v[k]?'':' disabled'}>barg</span>`:''}</div>`,sel=(k,t,o)=>`<div class="fr"><label for="o-${k}">${t}</label><select id="o-${k}" data-k="${k}">${o.map(x=>`<option value="${x[0]}"${v[k]===x[0]?' selected':''}>${x[1]}</option>`).join('')}</select></div>`;
+  $('of').innerHTML=`<fieldset><legend>The system</legend><div class="fr"><label for="o-m">Weakest rating inside it</label><span class="nu"><input type="number" inputmode="decimal" step="any" min="0.1" id="o-m" data-k="m" value="${v.m}">barg</span></div>${sel('c','What it holds',[['lv','Liquid with a vapour space'],['lf','Completely full of liquid'],['g','Gas only']])}${sel('o','The ways out',[['v','A valve can shut every way out'],['l','Held open by a locked or car-sealed valve'],['n','Always open, no valve at all']])}</fieldset>
+<fieldset><legend>What can push into it</legend>${PUSH.map(q=>ck(q[0],q[1],q[0]!=='pd')).join('')}</fieldset><fieldset><legend>What can heat it</legend><div class="fr"><label class="q"><input type="checkbox" id="o-fl" data-k="fl"${v.fl?' checked':''}><span>A pool of flammable liquid could burn under it. Height of its bottom above that surface</span></label><span class="nu"><input type="number" inputmode="decimal" step="any" min="0" id="o-z" data-k="z" value="${v.z}" aria-label="Height above the fire surface, in metres"${v.fl?'':' disabled'}>m</span></div>${HEATS.map(q=>ck(q[0],q[1])).join('')}</fieldset>`;own()}
+function rules(v){const m=v.m,T=TEST*m,b=fmt,o=[],add=(n,s,w)=>o.push([n,s,nb(w)]),src=[['cp','the pump'],['gv','the upstream gas'],['lv','the higher-pressure vessel']].filter(q=>v[q[0]]).map(q=>[v[q[0]+'v'],q[1]]);if(v.pd)src.push([Infinity,'the positive displacement machine']);
+  const top=src.sort((a,b)=>b[0]-a[0])[0],amt=top&&(top[0]===Infinity?'has no pressure limit':`can reach ${b(top[0])} barg`);
+  if(v.o==='n')add('Blocked outlet','c','There is no valve that can shut. Keep it that way, and note it on the P&ID.');else if(!top)add('Blocked outlet','c','Nothing you ticked pushes into it.');else if(top[0]<=m)add('Blocked outlet','c',`The strongest push is ${b(top[0])} barg, and the system takes ${b(m)}.`);
+  else if(v.o==='l')add('Blocked outlet',top[0]>T?'a':'b',top[0]>T?`A locked valve alone is weak cover here. If someone shuts it, ${top[1]} ${amt}, past the test pressure of ${b(T)} barg.`:`You can rule this out while the valve is managed as locked open. Write that down. If someone shut it, ${top[1]} could push to ${b(top[0])} barg.`);else add('Blocked outlet','a',`With the way out shut, ${top[1]} ${amt}. The system takes ${b(m)}.`);
+  if(v.gv)add('Control valve or regulator fails open',v.gvv>m?'a':'c',v.gvv>m?`Upstream is at ${b(v.gvv)} barg. Assume the valve is wide open, whatever FO or FC says, and add its bypass if someone could leave that open.`:`Upstream is only ${b(v.gvv)} barg.`);
+  if(v.lv)add('Gas blowby',v.lvv>m?'a':'c',v.lvv>m?`If the level is lost, gas at ${b(v.lvv)} barg follows the liquid through the level valve.`:`The upstream vessel is only at ${b(v.lvv)} barg.`);
+  if((v.cp||v.lv||v.pd)&&v.c==='lv'){const l=Math.max(v.cp?v.cpv:0,v.lv?v.lvv:0,v.pd?Infinity:0);add('Overfilling',l>m?'b':'c',l>m?'Work out how long it takes to fill. It can sometimes be ruled out with an independent high-level alarm and 10 to 30 minutes for operators to act.':'Even when full, the liquid cannot push past the rating.')}
+  if(v.tx)add('Tube rupture',v.txv>T?'a':'c',v.txv>T?`The test pressure here is 1.3 × ${b(m)} = ${b(T)} barg, below the ${b(v.txv)} barg design of the other side.`:`The test pressure of ${b(T)} barg covers the other side at ${b(v.txv)}. Check that the connected piping is as strong.`);
+  if(v.bk)add('Reverse flow',v.bkv>m?'a':'c',v.bkv>m?`Treat a single check valve as stuck open. ${b(v.bkv)} barg can then come back.`:`Only ${b(v.bkv)} barg can come back.`);
+  if(v.ut)add('Utility connection left open',v.utv>m?'a':'c',v.utv>m?`The header is at ${b(v.utv)} barg, above the rating.`:`The header is at ${b(v.utv)} barg and the system takes ${b(m)}.`);
+  if(v.fl)add('External fire',v.z>=7.6?'c':v.c==='g'?'b':'a',v.z>=7.6?'Its bottom is more than 7.6 m above the surface where a pool can form. Check for solid floors in between.':v.c==='g'?'With no liquid to boil, the bare wall can fail before a PSV opens. Look at depressuring and fireproofing as well.':'Fire boils the liquid, whatever the valves are doing.');else add('External fire','c','No pool of flammable liquid can form under it.');
+  if(v.hs)add('Thermal expansion',v.c==='lf'?'a':'c',v.c==='lf'?'Trapped liquid with no vapour space gains pressure with every degree. A small thermal relief valve is usual.':'It is not full of liquid, so there is room to expand.');else if(v.c==='lf')add('Thermal expansion','b','It is full of liquid. Make sure it can never be shut in and warmed.');
+  if(v.cl)add('Cooling or reflux failure','a','Vapour that no longer condenses has to leave. The pressure stops only where the heat source can no longer boil the liquid.');
+  if(v.rb)add('Too much heat','a','Assume a clean exchanger with its heating valve wide open.');
+  if(v.rx)add('Runaway reaction','a','Use calorimeter data and check two-phase flow. Include wrong recipe, lost stirring and lost cooling.');
+  if(v.cl||v.rb||v.rx||v.gv||v.lv)add('Power, air and other utilities','b','List what stops together and which way each valve fails. Look for heat that carries on after the cooling has gone.');
+  const w={a:0,b:1,c:2};return o.sort((x,y)=>w[x[1]]-w[y[1]])}
+const WORD={a:'Size for it',b:'Look closer',c:'Ruled out'};let ownR=[];
+function own(){const v=ov();ownR=rules(v);const n=q=>ownR.filter(x=>x[1]===q).length;$('ot').textContent=`${n('a')} to size for, ${n('b')} to look at, ${n('c')} ruled out`;$('ol').innerHTML=`<ul class="ls">${ownR.map(x=>`<li class="${x[1]==='c'?'no':''}"><h3>${x[0]}</h3><p>${x[2].replace(/&/g,'&amp;')}</p><span class="tagx ${x[1]}">${WORD[x[1]]}</span></li>`).join('')}</ul><div class="row"><button id="oc">Copy this list</button><button id="ox">Back to the samples</button></div>`}
+const ownText=()=>[`Relief causes for a system rated ${fmt(ov().m)} barg`,'Cause\tResult\tReason'].concat(ownR.map(x=>[x[0],WORD[x[1]],x[2]].join('\t'))).join('\n');
+$('of').addEventListener('input',e=>{const t=e.target,k=t.dataset.k,v=ov();if(!k)return;if(t.type==='checkbox'){v[k]=t.checked?1:0;const n=k==='fl'?$('o-z'):$('o-'+k+'v');if(n)n.disabled=!t.checked}else if(t.tagName==='SELECT')v[k]=t.value;else{const x=parseFloat(t.value);if(!isFinite(x)||x<0||k==='m'&&!x)return;v[k]=x}own();keep()});
+$('of').addEventListener('submit',e=>e.preventDefault());
+
+/* ---------- reference lists ---------- */
+$('pc').innerHTML=PLACES.map(p=>`<li>${mini(p[0])}<h3>${p[1]}</h3><p>${p[2]}</p></li>`).join('');
+const CLUES=[['A valve on every way out','Can the inflow beat the rating with that valve shut?','Blocked outlet'],['A control valve or regulator on the way in','What arrives if it goes wide open, whatever FO or FC says?','Control valve failure'],['A level valve fed from a higher-pressure vessel','What follows when the liquid runs out?','Gas blowby'],['A steady liquid inflow and a valve on the outlet','How long until it is full, and what pushes behind it?','Overfilling'],['A condenser, air cooler or cooling stream','What if the water, the fans or the cold stream stop?','Cooling failure'],['A reflux or pumparound pump','What if the pump trips and the condenser floods?','Reflux failure'],['An absorber that relies on a circulating solvent','How much gas carries on if the solvent stops?','Absorbent failure'],['Steam, hot oil or a burner','What if the heat goes to its maximum?','Abnormal heat input'],['A condenser with no vent','Can air or inert gas collect and blanket the tubes?','Non-condensables'],['Water or light liquid close to hot oil','Could it get in and flash?','Volatile material entering'],['An exchanger with a stronger side','Is 1.3 × the weak side below the design pressure of the strong side?','Tube rupture'],['A check valve holding back pressure','What if it is stuck open and the pump has stopped?','Check valve failure'],['Two valves with only liquid between them','What can warm it while it is shut in?','Thermal expansion'],['Liquid within 7.6 m of grade','Could a pool of fuel burn under it?','External fire'],['A reaction that gives off heat or gas','Which single failure lets it run away?','Chemical reaction'],['Motors, valves and pumps on one supply','What stops, opens or shuts together?','Power, air or steam failure'],['Hoses, nitrogen and steam-out points','Is the header above the rating of the vessel?','Valve opened by mistake']];
+$('cl').innerHTML=CLUES.map(c=>`<tr>${c.map(x=>`<td>${nb(x)}</td>`).join('')}</tr>`).join('');
+const RULES=[['One failure at a time','Two unrelated failures at once is double jeopardy and is not a design case. One failure that sets off others is a single case, and it counts.'],['Hidden failures are already there','Nobody notices a stuck check valve until it is needed. Assume it has failed, and do not call that a second failure.'],['Instruments get no credit for helping','Do not count on a control valve moving the right way. Valves that are not part of the failure stay where they were.'],['FO and FC only describe lost air','They tell you where a valve goes when its air supply is gone. A valve can still stick at either end.'],['A locked-open valve needs care','It can rule out a blocked outlet if your site manages locked valves. If shutting it could pass the test pressure, do not lean on the lock alone.'],['Applies is not the same as governs','List every cause that applies and size each one. The one that needs the biggest area sets the valve.'],['Never let a valve come between','A PSV protects only what it can feel. In 2013 a reboiler at Geismar, Louisiana burst after block valves had cut it off from its PSV. Two people died.']];
+$('ru').innerHTML=RULES.map(r=>`<li><b>${r[0]}</b>${r[1]}</li>`).join('');
+
+/* ---------- start ---------- */
+function boot(d){let q=null;try{q=JSON.parse(localStorage.getItem(KEY))}catch(e){}load(q);load(d);pick(S.pl);form();const ro=new ResizeObserver(()=>{fit();dock();trend()});ro.observe($('sheet'));const io=new IntersectionObserver(e=>{inView=e[e.length-1].isIntersecting});io.observe($('sheet'));requestAnimationFrame(frame)}
+const hot=window.claude&&window.claude.hot;if(hot&&hot.snapshot)hot.snapshot(()=>S);
+if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data);
+window.psvTest={get S(){return S},get s(){return s},get K(){return K},get F(){return F},pick,go,run,toggle,repair,test,put,step(sec){const p=P(),psv=live();for(let i=0;i<sec*240;i++){tick(K,s,F,p,psv,1/240);if(i%20===0){const q={t:s.t};for(const y in K.sys)q[y]=s.P[y];hist.push(q)}}paint(0);trend()}};
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+// Quick jobs: something small and useful to do in every quiet minute of a shift. Do them back to back and each one pays more.
+const pick = L => L[Math.floor(Math.random() * L.length)], hyp = Math.hypot;
+const HOT = [['K-302', [11.1, 1.9, -14.5], 'the K-302 valve covers', 118], ['P-401A', [26.9, 1.1, 25], 'the P-401A bearing', 94], ['K-301', [24.2, 2.05, -16.6], 'the K-301 bearing', 103], ['P-201A', [-9.4, .95, 15], 'the P-201A seal', 171], ['P-501A', [-34.0, .95, -14], 'the P-501A seal', 246], ['K-901A', [-12, 1.4, -11.9], 'the K-901A motor', 97]];
+const EAR = ['P-401A', 'P-201A', 'K-302', 'P-501A', 'K-901A', 'P-402'], GAS = [['V-303', [43.2, 3.5, -11.7], 'the V-303 flanges'], ['V-302', [37.5, 3.7, -11.6], 'the V-302 flanges'], ['E-201', [-28.1, 2.5, 21.6], 'the E-201 nozzles'], ['V-204', [1.3, 3.3, -12.6], 'the V-204 flanges'], ['V-701', [-53.5, 1.4, -13.3], 'the fuel gas drum']], TOP = [['T-201', 8, 'the first platform of T-201'], ['T-201', 14, 'the second platform of T-201'], ['V-101', 5.6, 'the top of V-101'], ['E-203', 9.7, 'the walkway beside the air coolers'], ['H-501', 7.7, 'the heater platform'], ['T-401', 13.2, 'the top of T-401']];
+export class Odd {
+  constructor(h) { this.h = h; this.reset(); }
+  reset() { this.j = null; this.c = 0; this.cool = 6; this.n = 0; this.last = ''; this.left = 0; if (this.h.w) { this.h.w.kit.spots = []; this.h.w.fault = {}; } }
+  next() {
+    const w = this.h.w, near = L => { const s = [...L].sort((a, b) => w.dist(a[0]) - w.dist(b[0])); return pick(s.slice(0, 3)); }; this.c = (this.c || 0) + 1; let k; do k = pick(this.c < 3 ? ['therm', 'ear', 'gas'] : ['therm', 'therm', 'ear', 'gas', 'top', 'run']); while (k === this.last); this.last = k; const bad = Math.random() < .34; this.t = 0; this.left = 80; w.kit.spots = []; w.fault = {};
+    if (k === 'therm') { const q = near(HOT), T = bad ? q[3] + 46 : q[3] - 30; w.kit.spots = [[...q[1], .34, T]]; this.j = { k, at: q[0], n: `Scan ${q[2]}`, d: 'Thermal camera, key 3. Put the cross-hair on it.', pay: 150, p: q[1], bad, T, lim: q[3] }; }
+    else if (k === 'ear') { const t = near(EAR.map(q => [q]))[0], on = w.p.s.m[t].run; if (!on) return; if (bad) w.fault[t] = 'bear'; this.j = { k, at: t, n: `Listen to ${t}`, d: 'Listening rod, key 4. Stand close.', pay: 150, bad }; }
+    else if (k === 'gas') { const q = near(GAS); this.j = { k, at: q[0], n: `Sniff ${q[2]}`, d: 'Gas detector, key 2. Get close.', pay: 150, p: q[1], bad }; if (bad) this.src = w.spark.gas(...q[1], .16, { odd: 1, hid: 1, dir: [0, 0, .6] }); }
+    else if (k === 'top') { const q = pick(TOP); this.j = { k, at: q[0], y: q[1], n: `Climb to ${q[2]}`, d: 'Hold E at the ladder. Look round from the top.', pay: 320 }; this.left = 120; }
+    else { const a = pick(['P-201A', 'P-401A', 'V-101', 'T-401']); this.j = { k, at: a, st: 0, n: `Take a sample at ${a}`, d: 'Then bring it to the lab door before it goes warm. The cart is quicker.', pay: 280 }; this.left = 100; }
+  }
+  end(ok, txt) { const h = this.h, j = this.j; this.j = null; if (this.src) { const L = h.w.gasS, i = L.indexOf(this.src); if (i >= 0) L.splice(i, 1); this.src = null; } this.cool = 7 + Math.random() * 7; if (ok) { this.n++; const v = Math.round(j.pay * (j.bad ? 2 : 1) * (1 + Math.min(1, (this.n - 1) * .1)) / 10) * 10; h.earn2(v); h.gain(`+$${v}`, txt + (this.n > 1 ? ` Streak ${this.n}` : '')); h.sfx()?.win(); } else { this.n = 0; if (txt) h.gain(txt, 'The streak is over', 'no'); } h.redraw(); }
+  frame(dt, busy) {
+    const w = this.h.w, K = w.kit, j = this.j; if (!j) { if (busy) return; this.cool -= dt; if (this.cool <= 0) this.next(); return; } if (busy) return; this.left -= dt; if (this.left <= 0) return this.end(0, 'Too slow'); let on = 0;
+    if (j.k === 'therm') { const d = [j.p[0] - w.pos.x, j.p[1] - w.pos.y, j.p[2] - w.pos.z], l = hyp(...d), c = Math.cos(w.pitch), v = [-Math.sin(w.yaw) * c, Math.sin(w.pitch), -Math.cos(w.yaw) * c]; on = K.tool === 'therm' && l < 13 && Math.acos(Math.min(1, (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / l)) < .11; }
+    else if (j.k === 'ear') on = K.tool === 'ear' && K.earV?.tag === j.at; else if (j.k === 'gas') on = K.tool === 'gas' && hyp(j.p[0] - w.pos.x, j.p[2] - w.pos.z) < 3.4; else if (j.k === 'top') on = Math.abs((w.deckY || 0) - j.y) < .3; else if (!j.st) on = w.dist(j.at) < 2.6; else on = hyp(w.pos.x + 14, w.pos.z - 40.4) < 4;
+    this.t = on ? this.t + dt : Math.max(0, this.t - dt); if (this.t < (j.k === 'ear' ? 1.6 : 1)) return; this.t = 0;
+    if (j.k === 'therm') this.end(1, j.bad ? `${Math.round(j.T)} °C! Running hot. Reported.` : `${Math.round(j.T)} °C. Normal.`); else if (j.k === 'ear') this.end(1, j.bad ? 'Knocking! A bearing on its way out. Reported.' : 'Smooth. Nothing wrong.'); else if (j.k === 'gas') this.end(1, j.bad ? 'A small leak! Reported before it grew.' : 'Zero. All tight.'); else if (j.k === 'top') this.end(1, 'Nice view, and all in order.'); else if (!j.st) { j.st = 1; j.at = 'CR-1'; j.n = 'Bring the sample to the lab door'; j.d = 'Control building, main door.'; this.h.gain('Got the sample', 'Now to the lab'); this.h.redraw(); } else this.end(1, 'Meera has her sample.');
+  }
+  get tag() { return this.j?.at; }
+  mini() { const j = this.j; return j ? `<div class="qkm"><span>${j.n}</span><em>+$${this.worth()}</em></div>` : ''; }
+  worth() { return Math.round(this.j.pay * (1 + Math.min(1, this.n * .1)) / 10) * 10; }
+  card() { const j = this.j; return j ? `<div class="qk"><b><span>${j.n}</span><em>+$${this.worth()}</em></b><span>${j.d}</span>${this.n > 0 ? `<span class="stk">Streak ${this.n}</span>` : ''}<div class="hold lim"><i style="width:${(this.left / (j.k === 'top' ? 120 : j.k === 'run' ? 100 : 80) * 100).toFixed(0)}%"></i></div></div>` : ''; }
+}
